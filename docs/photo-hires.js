@@ -98,10 +98,11 @@ async function phrStill(wait) {
    3D-vyn har ett annat format, så brännvidden kan skilja i x och y och mitten behöver inte ligga mitt i bilden. Mäts med två provbilder
    (kameran vriden åt sidan och uppåt) – en ren vridning ger en exakt avbildning, och K är det som får provbilderna att passa grundbilden. */
 const phrRay = (fr, K, X, Y) => phrAdd(phrAdd(fr.f, phrMul(fr.r, (X - K.cx) / K.fx)), phrMul(fr.u, -(Y - K.cy) / K.fy));
-function phrPerspErr(B, T, fr, tf, K) {
+function phrPerspErr(B, T, fr, tf, K, KT) {
+  KT = KT || K;
   const w = B.w, h = B.h, g = B.g; let s = 0, n = 0;
   for (let y = Math.round(h * 0.06); y < h * 0.94; y += 2) for (let x = Math.round(w * 0.06); x < w * 0.94; x += 2) {
-    const ray = phrRay(tf, K, x + 0.5, y + 0.5), z = phrDotV(ray, fr.f); if (z <= 0) continue;
+    const ray = phrRay(tf, KT, x + 0.5, y + 0.5), z = phrDotV(ray, fr.f); if (z <= 0) continue;
     const X = K.cx + K.fx * phrDotV(ray, fr.r) / z - 0.5, Y = K.cy - K.fy * phrDotV(ray, fr.u) / z - 0.5;
     if (X < 0 || Y < 0 || X >= w - 1 || Y >= h - 1) continue;
     const xi = X | 0, yi = Y | 0, ax = X - xi, ay = Y - yi, i = yi * w + xi;
@@ -183,8 +184,9 @@ async function phrSnapshot(cam0, N, onStep) {
     const tcv = document.createElement("canvas"); tcv.width = W; tcv.height = H; const tx = tcv.getContext("2d", { willReadFrequently: true });
     const cuts = n => Array.from({ length: M + 1 }, (_, i) => Math.round(i * n / M)), xs = cuts(Wo), ys = cuts(Ho);
     const fovT = 2 * Math.atan(Math.tan(fr.fov * Math.PI / 360) / N) * 180 / Math.PI, Ko = K && { fx: K.fx * N, fy: K.fy * N, cx: K.cx * N, cy: K.cy * N };
-    let k = 0;
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    let k = 0, zs = null; const mid = Math.floor(M / 2), order = [[mid, mid]]; // mittrutan först: där mäts zoomen
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) if (i !== mid || j !== mid) order.push([i, j]);
+    for (const [i, j] of order) {
       if (phrAbort) throw new Error("avbrutet");
       k++; const el = (Date.now() - t0) / 1000, left = k > 1 ? Math.round(el / (k - 1 + 2) * (M * M - k + 1)) : 0;
       say(`Högupplöst foto ${N}× (${Wo}×${Ho}): ruta ${k} av ${M * M}${left ? ` · ca ${left} s kvar` : ""} – Esc avbryter`);
@@ -193,10 +195,18 @@ async function phrSnapshot(cam0, N, onStep) {
       if (fr.ortho) { const pos = phrAdd(fr.pos, phrAdd(phrMul(fr.r, (Xc - Wo / 2) / (kx * N)), phrMul(fr.u, -(Yc - Ho / 2) / (ky * N)))); t = phrCamFor(cam0, fr, pos, fr.f, { orthoSize: fr.os / N }); }
       else t = phrCamFor(cam0, fr, fr.pos, phrUnit(phrRay(fr, Ko, Xc, Yc)), { fieldOfView: fovT });
       await phrGo(t.cam); const shot = await phrStill(wait);
+      if (!fr.ortho && zs == null) { // första rutan: hur mycket zoomade TC faktiskt? (fieldOfView kan tolkas annorlunda) – mäts mot grundbilden
+        let gf = null; try { gf = await phrViewer().getCamera(); } catch (e) { /* */ }
+        const T = phrThumb(shot.bmp, TW), kb = { fx: K.fx * sc, fy: K.fy * sc, cx: K.cx * sc, cy: K.cy * sc }, kt = z => ({ fx: K.fx * N * z * sc, fy: K.fy * N * z * sc, cx: K.cx * sc, cy: K.cy * sc });
+        const m = phrSearch(z => phrPerspErr(B, T, fr, t, kb, kt(z)), 0.2, 2.5); zs = m.k;
+        diag.push(`mittrutan: fov ${gf && gf.fieldOfView != null ? Number(gf.fieldOfView).toFixed(2) : "?"} (begärt ${fovT.toFixed(2)}), zoom ${(N * zs).toFixed(2)} (väntat ${N}), fel ${m.e.toFixed(1)}`);
+        console.info("Högupplöst foto:", diag[diag.length - 1]);
+        if (Math.abs(zs - 1) < 0.03) zs = 1;
+      }
       if (shot.bmp.width !== W || shot.bmp.height !== H) throw new Error("TC-vyn ändrade storlek under fotot");
       if (fr.ortho) { ox.drawImage(shot.bmp, W / 2 - cw / 2, H / 2 - ch / 2, cw, ch, X0, Y0, cw, ch); shot.bmp.close && shot.bmp.close(); continue; }
       tx.drawImage(shot.bmp, 0, 0); shot.bmp.close && shot.bmp.close();
-      const src = tx.getImageData(0, 0, W, H).data, dst = ox.createImageData(cw, ch), dd = dst.data, Kt = { fx: K.fx * N, fy: K.fy * N, cx: K.cx, cy: K.cy };
+      const src = tx.getImageData(0, 0, W, H).data, dst = ox.createImageData(cw, ch), dd = dst.data, Kt = { fx: K.fx * N * zs, fy: K.fy * N * zs, cx: K.cx, cy: K.cy };
       // stråle(X,Y) = f + r·(X−cx)/fx − u·(Y−cy)/fy (stora bilden); mot rutans axlar blir varje komponent linjär i X och Y
       const a = v => { const fv = phrDotV(fr.f, v), rv = phrDotV(fr.r, v) / Ko.fx, uv = -phrDotV(fr.u, v) / Ko.fy; return { c: fv - rv * Ko.cx - uv * Ko.cy, x: rv, y: uv }; };
       const pr = a(t.r), pu = a(t.u), pf = a(t.f);
@@ -216,7 +226,7 @@ async function phrSnapshot(cam0, N, onStep) {
     /* Kontroll: den hopsatta bilden förminskad ska se ut som grundbilden. */
     const S = phrThumb(out, TW), err = phrMad(B, S), ref = (() => { const sh = { w: B.w, h: B.h, g: new Float32Array(B.g.length) }; for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) sh.g[y * B.w + x] = B.g[y * B.w + Math.min(B.w - 1, x + 2)]; return phrMad(B, sh); })();
     console.info("Högupplöst foto: avvikelse", err.toFixed(2), "(2 px förskjutning ger", ref.toFixed(2) + ")", `${M * M} rutor`, ((Date.now() - t0) / 1000).toFixed(1) + " s");
-    if (!(err < Math.max(4, ref * 0.6))) return { img: base.bmp, n: 1, note: `rutorna passade inte ihop (avvikelse ${err.toFixed(1)}; ${diag.join(" · ")}) – vanligt foto` };
+    if (!(err < Math.max(4, ref * 0.6))) return { img: await createImageBitmap(out), n: N, note: `⚠ kontrollera skarvarna – avvikelse ${err.toFixed(1)} (2 px förskjutning ger ${ref.toFixed(1)}); ${diag.join(" · ")}` };
     return { img: await createImageBitmap(out), n: N, note: `${N}× · ${M * M} rutor · ${Math.round((Date.now() - t0) / 1000)} s` };
   } catch (e) {
     if (base) return { img: base.bmp, n: 1, note: (String(e && e.message || e) === "avbrutet" ? "avbrutet" : "kunde inte ta högupplöst foto: " + (e && e.message || e)) + " – vanligt foto" };
