@@ -104,10 +104,11 @@ function lbAnpassa(w, data) {
   doc.querySelectorAll("button").forEach(b => {
     const t = b.textContent.trim();
     if (t.startsWith("Ny bild från SketchUp")) { b.textContent = "Ny bild från TC-kameran"; b.title = "Tar ett nytt (högupplöst) foto med kameran som den står i Trimble Connect just nu"; }
-    if (/^(Ritningslayout|IFC till TC)/.test(t)) { b.disabled = true; b.title = "Finns bara i SketchUp än så länge"; b.style.opacity = ".45"; }
+    if (t.startsWith("IFC till TC")) { b.textContent = "IFC som i TC…"; b.title = "Allt som syns i 3D-vyn i Trimble Connect just nu, med färgerna, som en sammanslagen IFC-fil"; b.onclick = () => { if (typeof ifcTcExportUi === "function") ifcTcExportUi(txt => { try { w.status(txt); } catch (e) { /* */ } }, doc); }; return; }
+    if (/^Ritningslayout/.test(t)) { b.disabled = true; b.title = "Finns bara i SketchUp än så länge"; b.style.opacity = ".45"; }
     if (t.startsWith("Importera tidplan")) b.style.display = "none";
   });
-  const ifc = doc.querySelector('button[onclick^="ifcExport"]'); if (ifc && ifc.parentElement) ifc.parentElement.querySelectorAll("label,select").forEach(e => { e.style.display = "none"; });
+  const ifc = doc.querySelector('button[onclick^="ifcExport"]'); if (ifc && ifc.parentElement) ifc.parentElement.querySelectorAll("label,select,a").forEach(e => { e.style.display = "none"; });
   doc.querySelectorAll(".hint").forEach(h => { if (/^En vy minns kamera/.test(h.textContent)) h.textContent = "En vy minns TC-kameran, period, val, skala och var bubblorna, listan och förklaringen ligger. Vyerna sparas i den här webbläsaren."; });
   // Upplösning: förhandsbilden är högst LB_PW bred, TC-fotot kan vara upp till 8000 px.
   const up = $("upplos"), F = LB.foto;

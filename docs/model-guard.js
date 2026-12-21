@@ -20,7 +20,7 @@ function mgProxy(real, names, key, empty) {
   const set = new Set(names);
   return new Proxy(real, { get(t, k) {
     const v = Reflect.get(t, k, t);
-    if (typeof k === "string" && set.has(k) && typeof v === "function") { const orig = v.bind(t); mgRaw[key + "." + k] = orig; return (...a) => { if (modelCtl.on) { if (key === "viewer") mgTouch(); return orig(...a); } mgNotice(); return Promise.resolve(empty(k)); }; }
+    if (typeof k === "string" && set.has(k) && typeof v === "function") { const orig = v.bind(t); mgRaw[key + "." + k] = orig; return (...a) => { if (modelCtl.on) { if (key === "viewer") mgTouch(); if (k === "setObjectState" && typeof ifcTcLogState === "function") try { ifcTcLogState(a[0], a[1]); } catch (e) { /* */ } return orig(...a); } mgNotice(); return Promise.resolve(empty(k)); }; }
     return typeof v === "function" ? v.bind(t) : v;
   } });
 }
@@ -47,7 +47,7 @@ function modelGuardInstall(api) {
     const px = mgProxy(real, names, key, empty); let ok = false;
     try { Object.defineProperty(api, name, { value: px, configurable: true, writable: true, enumerable: true }); ok = api[name] === px; } catch (e) { /* */ }
     if (!ok) { try { api[name] = px; ok = api[name] === px; } catch (e) { /* */ } }
-    if (!ok) { names.forEach(n => { if (typeof real[n] !== "function") return; const orig = real[n].bind(real); mgRaw[key + "." + n] = orig; try { real[n] = (...a) => { if (modelCtl.on) { if (key === "viewer") mgTouch(); return orig(...a); } mgNotice(); return Promise.resolve(empty(n)); }; } catch (e) { console.warn("Kunde inte skydda", n, e); } }); } };
+    if (!ok) { names.forEach(n => { if (typeof real[n] !== "function") return; const orig = real[n].bind(real); mgRaw[key + "." + n] = orig; try { real[n] = (...a) => { if (modelCtl.on) { if (key === "viewer") mgTouch(); if (n === "setObjectState" && typeof ifcTcLogState === "function") try { ifcTcLogState(a[0], a[1]); } catch (e) { /* */ } return orig(...a); } mgNotice(); return Promise.resolve(empty(n)); }; } catch (e) { console.warn("Kunde inte skydda", n, e); } }); } };
   put("viewer", MG_VIEWER, "viewer", () => undefined);
   put("markup", MG_MARKUP, "markup", n => (/^add/.test(n) ? [] : undefined));
   mgSyncUi(); mgCleanLeftovers();
