@@ -65,8 +65,11 @@ function phrNear(a, b) {
   if (fb.ortho ? Math.abs(fa.os - fb.os) > 1e-3 * fb.os : Math.abs(fa.fov - fb.fov) > 1e-3) return false;
   return true;
 }
+/* Kameran styrs förbi huvudbrytaren "3D-styrning" (model-guard.js): fotot flyttar bara den egna kameran en stund och ställer tillbaka den,
+   modellen ändras inte. Med brytaren av gjorde TC annars ingenting och mätningen misslyckades (Victor 2026-12-21). */
+function phrViewer() { const V = API && API.viewer; return (typeof mgReal !== "undefined" && mgReal.viewer) || V; }
 async function phrGo(cam) {
-  const V = API.viewer; await V.setCamera(cam, { animationTime: 0 });
+  const V = phrViewer(); await V.setCamera(cam, { animationTime: 0 });
   if (typeof V.getCamera !== "function") return true;
   for (let i = 0; i < 50; i++) {
     try { if (phrNear(await V.getCamera(), cam)) return true; } catch (e) { return true; }

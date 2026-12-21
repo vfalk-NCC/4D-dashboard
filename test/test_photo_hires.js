@@ -26,10 +26,14 @@ function render(cam, W, H) {
   return c;
 }
 let CUR = null; window.__sets = 0;
-window.API = { viewer: {
+// Som 4D-dashboard med "3D-styrning av": API.viewer är skyddad (setCamera gör ingenting), den riktiga ligger i mgReal.viewer
+var mgReal = { viewer: null };
+const REAL = {
   getCamera: async () => JSON.parse(JSON.stringify(CUR)),
   setCamera: async c => { window.__sets++; CUR = JSON.parse(JSON.stringify(c)); },
-  getSnapshot: async () => render(CUR, window.__W || 900, window.__H || 560).toDataURL('image/png') } };
+  getSnapshot: async () => render(CUR, window.__W || 900, window.__H || 560).toDataURL('image/png') };
+mgReal.viewer = REAL;
+window.API = { viewer: { ...REAL, setCamera: async () => undefined } };
 window.__setCur = c => { CUR = c; }; window.__render = render;
 window.modelToast = t => { window.__toast = t; };
 async function vidSnapshot() { let s = await API.viewer.getSnapshot(); return await (await fetch(s)).blob(); }
@@ -52,7 +56,7 @@ async function vidSnapshot() { let s = await API.viewer.getSnapshot(); return aw
     const A = a.getContext('2d').getImageData(0, 0, a.width, a.height).data, B = ref.getContext('2d').getImageData(0, 0, a.width, a.height).data; let s = 0, n = 0, big = 0;
     for (let i = 0; i < A.length; i += 4 * 7) { const d = (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3; s += d; n++; if (d > 60) big++; }
     // TC-kameran ska stå där den stod
-    const back = await API.viewer.getCamera(); const camBack = Math.abs(back.position.x - c.position.x) < 1e-6 && Math.abs((back.fieldOfView || 0) - (c.fieldOfView || 0)) < 1e-9 && (back.orthoSize || 0) === (c.orthoSize || 0);
+    const back = await REAL.getCamera(); const camBack = Math.abs(back.position.x - c.position.x) < 1e-6 && Math.abs((back.fieldOfView || 0) - (c.fieldOfView || 0)) < 1e-9 && (back.orthoSize || 0) === (c.orthoSize || 0);
     // gizmo (röd ruta) får inte finnas i bilden
     let red = 0; for (let i = 0; i < A.length; i += 4 * 3) if (A[i] > 230 && A[i + 1] < 30 && A[i + 2] < 30) red++;
     return { n: r.n, note: r.note, w: img.width, h: img.height, mad: s / n, bigFrac: big / n, red, camBack, ms: Math.round(ms), sets: window.__sets };
