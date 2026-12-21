@@ -508,6 +508,10 @@ async function phbPdf(st) {
 
 /* ---- Knappen, förhandsvisningen och redigeringen ----------------------------------------------------------------- */
 let phbBusy = false, phbLast = null;
+const phbUi = () => { try { return localStorage.getItem("4ddash-phb-ui") || "sketchup"; } catch (e) { return "sketchup"; } };
+const phbSetUi = v => { try { localStorage.setItem("4ddash-phb-ui", v); } catch (e) { /* */ } };
+/* Den gamla bildredigeraren med det senaste fotot. */
+async function phbOldEditor() { if (!phbLast) return; const st = await phbBuild(phbLast.blob, phbLast.cam, "auto"); if (phbLast.note) st.hrNote = phbLast.note; phbPreview(st); }
 const PHB_JPG_Q = 0.95;   // JPG-kvalitet vid Spara JPG (mätt på 8000×5200: 5 MB, 45 dB mot originalet)
 /* Fotot: högupplöst i rutor (photo-hires.js) om det är valt, annars TC-vyns egen storlek. */
 async function phbTake(cam, onStep) {
@@ -526,7 +530,10 @@ async function phbShoot() {
     if (hadBubbles) { await bubblesClear(); await new Promise(r => setTimeout(r, 250)); } // TC:s egna textbubblor ska inte ligga med på bilden
     let cam = null; try { cam = await V.getCamera(); } catch (e) { /* okänd kamera */ }
     const shot = await phbTake(cam), blob = shot.img;
-    phbLast = { blob, cam };
+    phbLast = { blob, cam, note: shot.note || "" };
+    /* Victor 2026-12-21: "uiet som är i TC också görs om till Sketchup uiet" – fotot öppnas direkt i SketchUp-lägesbilden.
+       Den gamla bildredigeraren finns kvar (knapp i lägesbilden, eller localStorage 4ddash-phb-ui = "tc"). */
+    if (phbUi() === "sketchup" && typeof lbStart === "function") { if (shot.note && shot.n === 1) modelToast("Foto: " + shot.note); await lbStart(); return; }
     const st = await phbBuild(blob, cam, "auto"); if (shot.note) st.hrNote = shot.note;
     if (!st.placed && cam) console.info("Foto med bubblor: kamerans format kunde inte tolkas", JSON.stringify(cam));
     phbPreview(st);

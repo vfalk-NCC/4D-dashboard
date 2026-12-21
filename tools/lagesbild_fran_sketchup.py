@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hämtar SketchUp-lägesbilden (LAGESBILD_HTML i NSV-SketchUp/src/nsv_status.rb + nsv_qr.js) till docs/lagesbild/lagesbild.html.
+"""Hämtar SketchUp-lägesbilden (LAGESBILD_HTML och INTERAKTIV_HTML i NSV-SketchUp/src/nsv_status.rb + nsv_qr.js) till docs/lagesbild/lagesbild.html.
 
 Foto med bubblor öppnar den sidan med fotot ur Trimble Connect (docs/lagesbild-host.js ersätter SketchUps callbacks).
 Kör igen när lägesbilden i SketchUp har ändrats:  python3 tools/lagesbild_fran_sketchup.py ../NSV-SketchUp
@@ -20,3 +20,11 @@ huvud = "<!-- Genererad av tools/lagesbild_fran_sketchup.py från NSV-SketchUp (
 ut = os.path.join(os.path.dirname(__file__), "..", "docs", "lagesbild", "lagesbild.html")
 open(ut, "w", encoding="utf-8").write(html.replace("<head>", "<head>" + huvud, 1))
 print("Skrev", os.path.normpath(ut), len(html), "tecken")
+# Interaktiv HTML (sparas från lägesbilden): __VYER__ fylls i av lagesbild-host.js
+m2 = re.search(r"^  INTERAKTIV_HTML = <<~'HTML'\.freeze\n(.*?)^  HTML$", rb, re.S | re.M)
+if not m2:
+    sys.exit("Hittade inte INTERAKTIV_HTML i nsv_status.rb")
+ih = textwrap.dedent(m2.group(1))
+ut2 = os.path.join(os.path.dirname(__file__), "..", "docs", "lagesbild", "interaktiv.html")
+open(ut2, "w", encoding="utf-8").write(ih)
+print("Skrev", os.path.normpath(ut2), len(ih), "tecken")

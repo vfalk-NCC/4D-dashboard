@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NSV Lägesbild</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:#1d2330;background:#eef1f5;text-align:left}
+#app{display:grid;grid-template-columns:330px 1fr;grid-template-rows:auto 1fr;height:100%}
+header{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:10px 16px;background:#fff;border-bottom:1px solid #dde2ea}
+header h1{font-size:16px;margin:0;font-weight:600;white-space:nowrap}
+header .dat{color:#6b7587;font-size:13px;white-space:nowrap}
+#flikar{display:flex;gap:4px;overflow-x:auto;flex:1}
+#flikar button{border:1px solid #d3d9e3;background:#f6f8fb;border-radius:6px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;color:#1d2330}
+#flikar button.akt{background:#1d2330;color:#fff;border-color:#1d2330}
+aside{background:#fff;border-right:1px solid #dde2ea;display:flex;flex-direction:column;min-height:0}
+.sok{padding:12px 12px 8px}
+.sok input{width:100%;padding:8px 10px;border:1px solid #d3d9e3;border-radius:6px;font:inherit;font-size:13px}
+#chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}
+.chip{display:flex;align-items:center;gap:6px;border:1px solid #d3d9e3;border-radius:14px;padding:3px 10px 3px 8px;font-size:12px;cursor:pointer;user-select:none;background:#fff}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chip.av{opacity:.4}
+.chip b{font-weight:600}
+#lista{overflow:auto;flex:1;border-top:1px solid #eef1f5}
+.grp{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7587;padding:12px 12px 4px;font-weight:600}
+.r{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:start;padding:7px 12px;cursor:pointer;border-left:3px solid transparent}
+.r:hover{background:#f4f6f9}
+.r.val{background:#eaf1ff;border-left-color:#2f6fed}
+.r .nr{font-size:11px;font-weight:700;color:#fff;border-radius:4px;text-align:center;padding:2px 0;margin-top:1px}
+.r .n{font-size:13px;line-height:1.3}
+.r .m{font-size:11px;color:#6b7587;margin-top:2px}
+.r .pc{font-size:12px;font-weight:600;white-space:nowrap}
+.tom{padding:16px 12px;color:#6b7587;font-size:13px}
+main{position:relative;overflow:hidden;min-height:0;background:#e3e7ee;cursor:grab}
+main.drag{cursor:grabbing}
+#scen{position:absolute;left:0;top:0;transform-origin:0 0}
+#scen img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none}
+#scen img.bub{position:absolute;width:auto;height:auto;pointer-events:none;transition:opacity .15s}
+#scen .av{display:none}
+.lr{position:absolute;cursor:pointer;border-radius:3px;transition:background .12s,outline-color .12s;outline:2px solid transparent}
+.lr:hover{background:rgba(47,111,237,.10)}
+.lr.dim{background:rgba(255,255,255,.75)}
+.lr.val{background:rgba(47,111,237,.16);outline-color:#2f6fed}
+.hs{position:absolute;cursor:pointer;border-radius:6px;outline:2px solid transparent;transition:outline-color .12s,background .15s}
+.hs:hover{outline-color:rgba(47,111,237,.75)}
+.hs.dim{background:rgba(238,241,245,.78)}
+.hs.val{outline:3px solid #2f6fed;outline-offset:2px}
+.ank{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #2f6fed;pointer-events:none;opacity:0}
+.ank.on{opacity:1;animation:puls 1.4s ease-out infinite}
+@keyframes puls{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.9);opacity:0}}
+#kort{position:absolute;left:16px;bottom:16px;width:min(380px,calc(100% - 32px));background:#fff;border-radius:10px;box-shadow:0 6px 24px rgba(20,30,50,.18);padding:14px 16px;display:none;cursor:default}
+#kort .st{display:inline-block;font-size:11px;font-weight:600;color:#fff;border-radius:4px;padding:2px 7px;margin-bottom:6px}
+#kort h2{font-size:15px;margin:0 0 8px;font-weight:600;line-height:1.3}
+#kort .bar{height:6px;background:#e7ebf1;border-radius:3px;overflow:hidden;margin:6px 0 10px}
+#kort .bar div{height:100%}
+#kort dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:12px}
+#kort dt{color:#6b7587}
+#kort dd{margin:0}
+#kort .x{position:absolute;right:10px;top:8px;border:0;background:none;font-size:18px;cursor:pointer;color:#6b7587}
+#kort .nav{display:flex;gap:6px;margin-top:12px}
+#kort .nav button,#zoom button{border:1px solid #d3d9e3;background:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+#zoom{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:4px}
+#zoom button{width:34px;height:30px;padding:0;font-size:15px}
+#hjalp{position:absolute;right:16px;top:12px;font-size:11px;color:#56607a;background:rgba(255,255,255,.85);border-radius:6px;padding:4px 8px}
+@media (max-width:800px){#app{grid-template-columns:1fr;grid-template-rows:auto 40% 1fr}aside{order:3}header{grid-column:1}#hjalp{display:none}}
+
+#verk{display:flex;gap:6px;flex:none}
+#verk button{border:1px solid #d3d9e3;background:#fff;border-radius:6px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:#1d2330;white-space:nowrap}
+#verk button.pa{background:#1d2330;color:#fff;border-color:#1d2330}
+#verk button:disabled{opacity:.45;cursor:default}
+#verk button b{font-weight:600}
+#sBer{border:1px solid #d3d9e3;background:#fff;border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;color:#1d2330;margin-left:-4px}
+#berLeg{position:absolute;right:16px;top:52px;background:#fff;border-radius:10px;box-shadow:0 6px 24px rgba(20,30,50,.16);padding:10px 14px;font-size:12px;display:none;color:#1d2330}
+#berLeg b{display:block;margin-bottom:6px;font-size:12.5px} #berLeg div{display:flex;align-items:center;gap:8px;margin-top:4px}
+#varme{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;opacity:.85}
+#ovl{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#ovl .spok{pointer-events:auto;cursor:pointer}
+#tbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#fff;border-radius:10px;box-shadow:0 4px 18px rgba(20,30,50,.16);padding:8px 14px;display:none;align-items:center;gap:12px;font-size:13px;cursor:default;z-index:3}
+#tbar input[type=range]{width:260px}
+#tbar .v{font-weight:600;min-width:150px}
+.hs.andrad{animation:andr 1.6s ease-in-out infinite}
+@keyframes andr{0%,100%{box-shadow:0 0 0 0 rgba(47,111,237,.0)}50%{box-shadow:0 0 0 6px rgba(47,111,237,.55)}}
+.panel{position:absolute;left:16px;top:16px;width:min(400px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;background:#fff;border-radius:10px;box-shadow:0 6px 24px rgba(20,30,50,.18);padding:14px 16px;display:none;cursor:default;z-index:4;font-size:13px}
+.panel h3{font-size:14px;margin:0 0 8px;font-weight:600}
+.panel .x{position:absolute;right:10px;top:8px;border:0;background:none;font-size:18px;cursor:pointer;color:#6b7587}
+.panel .g{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#6b7587;margin:10px 0 4px;font-weight:600}
+.panel .it{padding:4px 6px;border-radius:5px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.panel .it:hover{background:#f1f4f8}
+.panel .it small{color:#6b7587;white-space:nowrap}
+.panel input[type=text],.panel textarea{width:100%;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #d3d9e3;border-radius:6px}
+.panel .knappar{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.panel button.k,#kort button.k{border:1px solid #d3d9e3;background:#fff;border-radius:6px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+.panel button.pri,#kort button.pri{background:#2f6fed;color:#fff;border-color:#2f6fed}
+#kort .hinder{background:#fdecec;border-left:3px solid #b91c1c;padding:6px 8px;border-radius:4px;margin:8px 0 0;font-size:12px}
+#kort .beroende{margin-top:10px;font-size:12px}
+#kort .beroende div{margin-top:3px}
+#kort .beroende a{color:#2f6fed;cursor:pointer;text-decoration:none}
+#kort .rapp{margin-top:10px;border-top:1px solid #eef1f5;padding-top:8px;font-size:12px}
+#kort .rapp summary{cursor:pointer;color:#2f6fed;font-weight:600}
+#kort .rapp label{display:block;margin-top:6px;color:#6b7587}
+#kort .rapp input[type=number]{width:80px;font:inherit;padding:4px 6px;border:1px solid #d3d9e3;border-radius:6px}
+#kort .rapp textarea{width:100%;font:inherit;font-size:12px;padding:5px 7px;border:1px solid #d3d9e3;border-radius:6px;min-height:44px}
+#kort .bl{color:#b45309;font-size:12px}
+</style></head><body>
+<script type="application/json" id="nsvvyer">__VYER__</script>
+<div id="app">
+  <header><h1>NSV Lägesbild</h1><span class="dat" id="dat"></span><div id="flikar"></div>
+    <div id="verk">
+      <button id="bAndr" title="Vad som ändrats sedan föregående vecka (kräver två vyer i filen)">Förändringar</button>
+      <button id="bVarme" title="Var flest aktiviteter pågår samtidigt – välj vecka med reglaget">Trängsel</button>
+      <button id="bSpok" title="Aktiviteter som startar inom tre veckor visas som streckade ringar där de ska utföras">Kommande 3 v</button>
+      <button id="bBer" class="pa" title="Pilar mellan aktiviteterna som väntar på varandra">Beroenden</button><select id="sBer" title="Vilka beroenden som visas"><option value="vald">Endast vald aktivitet</option><option value="alla">Alla i bilden</option></select>
+      <button id="bRapp" title="Dina rapporter (% klart och hinder) – spara som fil och skicka till planeraren">Rapport</button>
+    </div></header>
+  <aside>
+    <div class="sok"><input type="search" id="sok" placeholder="Sök aktivitet, område eller ID"></div>
+    <div id="chips"></div>
+    <div id="lista"></div>
+  </aside>
+  <main id="yta">
+    <div id="scen"><img id="bild" alt=""><canvas id="varme"></canvas><svg id="ovl"></svg></div>
+    <div id="tbar"><span class="v" id="tVecka"></span><input type="range" id="tReg" min="-2" max="12" step="1" value="0"><span id="tInfo" style="color:#6b7587"></span></div>
+    <div id="hjalp">Klicka på en bubbla · dra för att panorera · scrolla för att zooma · piltangenter bläddrar</div>
+    <div id="zoom"><button id="zIn" title="Zooma in">+</button><button id="zUt" title="Zooma ut">−</button><button id="zPassa" title="Hela bilden">□</button></div>
+    <div id="kort"></div>
+    <div id="berLeg"><b>Beroenden</b>
+      <div><svg width="46" height="12"><path d="M2 6H38" stroke="#2563eb" stroke-width="2" stroke-dasharray="5 4"/><path d="M36 2l8 4-8 4z" fill="#2563eb"/></svg>Föregående aktivitet måste vara klar</div>
+      <div><span style="border:1px solid #2563eb;color:#2563eb;border-radius:4px;padding:0 5px;font-weight:600;font-size:11px">+3 d</span>Marginal till start (röd = saknas)</div></div>
+    <div id="pAndr" class="panel"></div>
+    <div id="pRapp" class="panel"></div>
+    <div id="pZon" class="panel"></div>
+  </main>
+</div>
+<script>
+const VYER = JSON.parse(document.getElementById('nsvvyer').textContent);
+const ORD = { forsenad: 0, pagaende: 1, planerad: 2, klar: 3, stallning: 4 };
+const STD_TXT = { forsenad: 'Försenad', pagaende: 'Pågår', planerad: 'Planerad', klar: 'Klar', stallning: 'Tillfälligt' };
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MN = ['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'];
+const sv = d => { if (!d) return '–'; const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${+dd} ${MN[+m - 1]} ${y}`; };
+const DAG = 864e5, tid = d => d ? Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') : NaN, isoD = t => new Date(t).toISOString().slice(0, 10);
+const vecka = t => { const d = new Date(t); d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7)); const j = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); return 1 + Math.round(((d - j) / DAG - 3 + ((j.getUTCDay() + 6) % 7)) / 7); };
+const mandag = t => { const d = new Date(t); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.getTime(); };
+let V = null, vi = 0, vald = null, av = new Set(), S = 1, TX = 0, TY = 0, REC = new Map();
+let visaVarme = false, visaSpok = false, visaBer = true, varmeVecka = 0, berLage = 'vald';
+const farg = s => (V.farger || {})[s] || '#8a94a6';
+const txt = s => (V.txt || {})[s] || STD_TXT[s] || s;
+const matchar = p => { const q = $('sok').value.trim().toLowerCase(); return !av.has(p.status) && (!q || [p.namn, p.omrade, p.aid].some(x => String(x || '').toLowerCase().includes(q))); };
+const perT = () => tid(V.per) || Date.now();
+// Punkt för en aktivitet i bilden: där pekaren slutar (objektet i modellen)
+const punkt = r => (r.pts && r.pts[0]) || (r.ank && r.ank[0]) || (r.r ? [r.r[0] + r.r[2] / 2, r.r[1] + r.r[3] / 2] : null);
+
+function bygRec(){
+  REC = new Map();
+  (V.akt || []).forEach(a => REC.set(a.id, Object.assign({}, a)));
+  V.poster.forEach(p => { const a = REC.get(p.id) || {}; REC.set(p.id, Object.assign(a, p, { pts: a.pts || p.ank || [], fore: a.fore || [] })); V.poster[V.poster.indexOf(p)] = REC.get(p.id); });
+}
+function visaVy(i){
+  vi = i; V = VYER[i]; vald = null;
+  bygRec();
+  $('dat').textContent = V.titel || '';
+  document.title = 'NSV Lägesbild – ' + (V.namn || V.titel || '');
+  $('flikar').innerHTML = VYER.length > 1 ? VYER.map((v, j) => `<button class="${j === i ? 'akt' : ''}" data-i="${j}">${esc(v.namn || v.titel || 'Vy ' + (j + 1))}</button>`).join('') : '';
+  $('flikar').querySelectorAll('button').forEach(b => b.onclick = () => visaVy(+b.dataset.i));
+  const sc = $('scen'); sc.style.width = V.W + 'px'; sc.style.height = V.H + 'px';
+  $('ovl').setAttribute('viewBox', `0 0 ${V.W} ${V.H}`);
+  $('bild').src = V.bild;
+  sc.querySelectorAll('.hs,.ank,.bub,.lr').forEach(n => n.remove());
+  const fore = $('varme');
+  V.poster.forEach(p => {
+    p.lrEl = null;
+    if (!p.lr) return;
+    const d = document.createElement('div'); d.className = 'lr';
+    Object.assign(d.style, { left: p.lr[0] + 'px', top: p.lr[1] + 'px', width: p.lr[2] + 'px', height: p.lr[3] + 'px' });
+    d.title = p.namn; d.onclick = e => { e.stopPropagation(); valj(p.id, true); };
+    sc.insertBefore(d, fore); p.lrEl = d;
+  });
+  V.poster.forEach(p => {
+    if (p.lager){
+      const im = document.createElement('img'); im.className = 'bub'; im.alt = ''; im.src = p.lager.src;
+      Object.assign(im.style, { left: p.lager.b[0] + 'px', top: p.lager.b[1] + 'px', width: p.lager.b[2] + 'px', height: p.lager.b[3] + 'px' });
+      sc.appendChild(im); p.bubEl = im;
+    } else p.bubEl = null;
+  });
+  V.poster.forEach(p => {
+    const d = document.createElement('div'); d.className = 'hs'; d.dataset.id = p.id;
+    Object.assign(d.style, { left: p.r[0] + 'px', top: p.r[1] + 'px', width: p.r[2] + 'px', height: p.r[3] + 'px' });
+    d.title = p.namn; d.onclick = e => { e.stopPropagation(); valj(p.id); };
+    sc.appendChild(d); p.el = d;
+    p.ankEl = (p.ank || []).map(([x, y]) => { const a = document.createElement('div'); a.className = 'ank'; a.style.left = x + 'px'; a.style.top = y + 'px'; a.style.borderColor = farg(p.status); sc.appendChild(a); return a; });
+  });
+  ['pAndr', 'pZon'].forEach(id => $(id).style.display = 'none');
+  forandringar(); chips(); lista(); kort(); ritaOvl(); ritaVarme(); passa();
+  verktygsknappar();
+}
+function chips(){
+  const n = {}; V.poster.forEach(p => n[p.status] = (n[p.status] || 0) + 1);
+  $('chips').innerHTML = Object.keys(n).sort((a, b) => (ORD[a] ?? 9) - (ORD[b] ?? 9)).map(s =>
+    `<span class="chip${av.has(s) ? ' av' : ''}" data-s="${s}" title="Klicka för att visa/dölja"><i style="background:${farg(s)}"></i>${esc(txt(s))} <b>${n[s]}</b></span>`).join('');
+  $('chips').querySelectorAll('.chip').forEach(c => c.onclick = () => { const s = c.dataset.s; av.has(s) ? av.delete(s) : av.add(s); chips(); lista(); });
+}
+function sorterade(){ return V.poster.slice().sort((a, b) => (ORD[a.status] ?? 9) - (ORD[b.status] ?? 9) || String(a.nr).localeCompare(String(b.nr))); }
+function lista(){
+  const l = sorterade().filter(matchar);
+  V.poster.forEach(p => {
+    const m = matchar(p);
+    if (p.bubEl){ p.bubEl.classList.toggle('av', !m); p.el.classList.toggle('av', !m); p.ankEl.forEach(a => a.classList.toggle('av', !m)); }
+    else p.el.classList.toggle('dim', !m);
+    if (p.lrEl) p.lrEl.classList.toggle('dim', !m);
+  });
+  if (vald && V.poster.some(p => p.id === vald) && !l.some(p => p.id === vald)) valj(null);
+  if (!l.length){ $('lista').innerHTML = '<div class="tom">Inga aktiviteter matchar.</div>'; return; }
+  let h = '', senast = null;
+  l.forEach(p => {
+    if (p.status !== senast){ senast = p.status; h += `<div class="grp">${esc(txt(p.status))}</div>`; }
+    const hi = (V.hinder || {})[p.id], rp = rapporter()[p.id];
+    h += `<div class="r${p.id === vald ? ' val' : ''}" data-id="${esc(p.id)}"><span class="nr" style="background:${farg(p.status)}">${esc(p.nr || '')}</span>
+      <div><div class="n">${esc(p.namn)}${hi && hi.length ? ' <span style="color:#b91c1c;font-size:11px;font-weight:600">HINDER</span>' : ''}${rp ? ' <span style="color:#2f6fed;font-size:11px;font-weight:600">RAPPORTERAD</span>' : ''}</div><div class="m">${p.omrade ? esc(p.omrade) + ' · ' : ''}${sv(p.start)} – ${sv(p.slut)}</div></div><span class="pc">${Math.round(p.progress || 0)} %</span></div>`;
+  });
+  $('lista').innerHTML = h;
+  $('lista').querySelectorAll('.r').forEach(r => r.onclick = () => valj(r.dataset.id, true));
+}
+function valj(id, zooma){
+  vald = id;
+  V.poster.forEach(p => { const on = p.id === id; p.el.classList.toggle('val', on); p.ankEl.forEach(a => a.classList.toggle('on', on)); if (p.lrEl) p.lrEl.classList.toggle('val', on); });
+  $('lista').querySelectorAll('.r').forEach(r => r.classList.toggle('val', r.dataset.id === id));
+  const r = [...$('lista').querySelectorAll('.r')].find(x => x.dataset.id === id); if (r) r.scrollIntoView({ block: 'nearest' });
+  try { history.replaceState(null, '', id ? '#' + encodeURIComponent(id) : location.pathname + location.search); } catch (e) { /* file:// i vissa webbläsare */ }
+  kort(); ritaOvl();
+  const p = REC.get(id);
+  if (p && zooma) fokus(p);
+}
+function bladdraRad(rec, rubrik){ return `<div><a data-g="${esc(rec.id)}">${esc(rec.namn)}</a> <span style="color:#6b7587">${rubrik}</span></div>`; }
+function kort(){
+  const p = vald && REC.get(vald), k = $('kort');
+  if (!p){ k.style.display = 'none'; return; }
+  const c = farg(p.status), hi = (V.hinder || {})[p.id] || [], rp = rapporter()[p.id] || {};
+  const fore = (p.fore || []).map(x => REC.get(x)).filter(Boolean), efter = [...REC.values()].filter(x => (x.fore || []).includes(p.id));
+  let blTxt = '';
+  if (p.bl && p.bl[1] && p.slut){ const dd = Math.round((tid(p.slut) - tid(p.bl[1])) / DAG); blTxt = dd ? `Slut ${dd > 0 ? '+' : ''}${dd} dagar mot baslinjen (${sv(p.bl[1])})` : 'Slut enligt baslinjen'; }
+  k.innerHTML = `<button class="x" title="Stäng (Esc)">×</button><span class="st" style="background:${c}">${esc(txt(p.status))}${p.kritisk ? ' · Kritisk linje' : ''}</span>
+    <h2>${esc(p.namn)}</h2><div class="bar"><div style="width:${Math.max(0, Math.min(100, p.progress || 0))}%;background:${c}"></div></div>
+    <dl><dt>Färdigt</dt><dd>${Math.round(p.progress || 0)} %</dd><dt>Start</dt><dd>${sv(p.start)}</dd><dt>Slut</dt><dd>${sv(p.slut)}</dd>
+    ${p.omrade ? `<dt>Område</dt><dd>${esc(p.omrade)}</dd>` : ''}${p.aid ? `<dt>ID</dt><dd>${esc(p.aid)}</dd>` : ''}</dl>
+    ${blTxt ? `<div class="bl">${blTxt}</div>` : ''}
+    ${hi.map(h => `<div class="hinder"><b>Hinder:</b> ${esc(h.text)}${h.av || h.datum ? ` <span style="color:#6b7587">(${esc([h.av, h.datum].filter(Boolean).join(', '))})</span>` : ''}</div>`).join('')}
+    ${fore.length || efter.length ? `<div class="beroende">${fore.length ? '<b>Väntar på</b>' + fore.map(x => bladdraRad(x, (x.status === 'klar' ? 'klar' : 'slut ' + sv(x.slut)))).join('') : ''}${efter.length ? '<div style="margin-top:6px"><b>Följs av</b></div>' + efter.map(x => bladdraRad(x, 'start ' + sv(x.start))).join('') : ''}</div>` : ''}
+    <details class="rapp"${rp.tid ? ' open' : ''}><summary>Rapportera${rp.tid ? ' (sparad)' : ''}</summary>
+      <label>% klart</label><input type="number" id="rPc" min="0" max="100" value="${rp.progress ?? ''}" placeholder="${Math.round(p.progress || 0)}">
+      <label>Hinder (vad som stoppar arbetet)</label><textarea id="rHi" placeholder="T.ex. väntar på armering, ritning saknas …">${esc(rp.hinder || '')}</textarea>
+      ${hi.length ? `<label style="display:flex;gap:6px;align-items:center;color:#1d2330"><input type="checkbox" id="rLost"${rp.hinderLost ? ' checked' : ''}> Hindret är löst</label>` : ''}
+      <div style="display:flex;gap:6px;margin-top:8px"><button class="k pri" id="rSpara">Spara rapport</button>${rp.tid ? '<button class="k" id="rBort">Ta bort</button>' : ''}</div></details>
+    <div class="nav"><button data-d="-1">Föregående</button><button data-d="1">Nästa</button><button data-z>Zooma till</button><button data-l title="Kopiera en länk som öppnar sidan på den här aktiviteten">Kopiera länk</button></div>`;
+  k.style.display = 'block';
+  k.querySelector('.x').onclick = () => valj(null);
+  k.querySelectorAll('[data-d]').forEach(b => b.onclick = () => bladdra(+b.dataset.d));
+  k.querySelectorAll('[data-g]').forEach(a => a.onclick = () => valj(a.dataset.g, true));
+  k.querySelector('[data-z]').onclick = () => fokus(p);
+  k.querySelector('[data-l]').onclick = e => { const u = location.href.split('#')[0] + '#' + encodeURIComponent(p.id); const b = e.target; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => { b.textContent = 'Kopierad'; }, () => { prompt('Länk till aktiviteten:', u); }); };
+  $('rSpara').onclick = () => {
+    const pc = $('rPc').value.trim(), hiT = $('rHi').value.trim(), lost = $('rLost') ? $('rLost').checked : false;
+    const all = rapporter();
+    if (!pc && !hiT && !lost){ delete all[p.id]; } else all[p.id] = { k: p.id, aid: p.aid || '', namn: p.namn, progress: pc === '' ? null : Math.max(0, Math.min(100, +pc)), hinder: hiT, hinderLost: lost, tid: new Date().toISOString() };
+    sparaRapporter(all); kort(); lista(); verktygsknappar();
+  };
+  if ($('rBort')) $('rBort').onclick = () => { const all = rapporter(); delete all[p.id]; sparaRapporter(all); kort(); lista(); verktygsknappar(); };
+  k.onmousedown = e => e.stopPropagation();
+  k.onpointerdown = e => e.stopPropagation();
+}
+function bladdra(d){
+  const l = sorterade().filter(matchar); if (!l.length) return;
+  let i = l.findIndex(p => p.id === vald);
+  i = i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length;
+  valj(l[i].id, true);
+}
+
+// ---------- Beroenden och kommande aktiviteter (SVG ovanpå bilden)
+function ritaOvl(){
+  const svg = $('ovl'), s = Math.max(V.W, V.H) / 1400;
+  let h = `<defs><marker id="pF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="${6}" markerHeight="${6}" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2563eb"/></marker>
+    <marker id="pE" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ea580c"/></marker></defs>`;
+  if (visaSpok){
+    const t0 = perT(), t1 = t0 + 21 * DAG;
+    [...REC.values()].filter(r => { const st = tid(r.start); return st > t0 && st <= t1 && !(r.el && matchar(r)); }).forEach(r => {
+      (r.pts || []).slice(0, 4).forEach(([x, y], i) => {
+        h += `<g class="spok" data-id="${esc(r.id)}"><title>${esc(r.namn)} – start ${sv(r.start)}</title><circle cx="${x}" cy="${y}" r="${14 * s}" fill="rgba(47,111,237,.12)" stroke="#2f6fed" stroke-width="${2.2 * s}" stroke-dasharray="${5 * s} ${4 * s}"/>`;
+        if (!i) h += `<text x="${x + 18 * s}" y="${y + 4 * s}" font-size="${11 * s}" font-family="Segoe UI,Arial" fill="#1e3a8a" stroke="#fff" stroke-width="${3 * s}" paint-order="stroke">${esc(r.namn.length > 34 ? r.namn.slice(0, 33) + '…' : r.namn)} · ${sv(r.start).replace(/ \d{4}$/, '')}</text>`;
+        h += '</g>';
+      });
+    });
+  }
+  const p = vald && REC.get(vald);
+  let antalBer = 0;
+  if (visaBer){
+    // par [föregående, efterföljande]
+    const par = [];
+    if (berLage === 'alla'){
+      const med = new Set(V.poster.map(x => x.id));
+      V.poster.forEach(b => (REC.get(b.id).fore || []).forEach(fid => { if (med.has(fid) && fid !== b.id) par.push([REC.get(fid), REC.get(b.id)]); }));
+    } else if (p){
+      (p.fore || []).map(x => REC.get(x)).filter(Boolean).forEach(f => par.push([f, p]));
+      [...REC.values()].filter(x => (x.fore || []).includes(p.id)).forEach(e => par.push([p, e]));
+    }
+    const bla = '#2563eb', lw = 2.2 * s, dagN = x => x ? Math.round(tid(x) / DAG) : null;
+    const ruta = r => r.r ? { x: r.r[0], y: r.r[1], w: r.r[2], h: r.r[3] } : (punkt(r) ? { x: punkt(r)[0], y: punkt(r)[1], w: 0, h: 0 } : null);
+    par.forEach(([fa, ef]) => {
+      const a = ruta(fa), b = ruta(ef); if (!a || !b) return;
+      const ac = [a.x + a.w / 2, a.y + a.h / 2], bc = [b.x + b.w / 2, b.y + b.h / 2], m = 8 * s;
+      let v;
+      if (b.x > a.x + a.w + m){ const x1 = a.x + a.w, x2 = b.x, xm = (x1 + x2) / 2; v = [[x1, ac[1]], [xm, ac[1]], [xm, bc[1]], [x2, bc[1]]]; }
+      else if (b.x + b.w < a.x - m){ const x1 = a.x, x2 = b.x + b.w, xm = (x1 + x2) / 2; v = [[x1, ac[1]], [xm, ac[1]], [xm, bc[1]], [x2, bc[1]]]; }
+      else { const ned = bc[1] > ac[1], y1 = ned ? a.y + a.h : a.y, y2 = ned ? b.y : b.y + b.h, ym = (y1 + y2) / 2; v = [[ac[0], y1], [ac[0], ym], [bc[0], ym], [bc[0], y2]]; }
+      const d = v.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
+      h += `<path d="${d}" fill="none" stroke="#fff" stroke-width="${lw + 3 * s}" stroke-opacity=".85" stroke-linejoin="round"/>`;
+      h += `<path d="${d}" fill="none" stroke="${bla}" stroke-width="${lw}" stroke-dasharray="${7 * s} ${5 * s}" stroke-linejoin="round" marker-end="url(#pF)"/>`;
+      h += `<circle cx="${v[0][0]}" cy="${v[0][1]}" r="${4 * s}" fill="#fff" stroke="${bla}" stroke-width="${2 * s}"/>`;
+      const dd = (fa.slut && ef.start) ? dagN(ef.start) - dagN(fa.slut) : null;
+      if (dd != null){
+        const t = (dd > 0 ? '+' : dd < 0 ? '−' : '') + Math.abs(dd) + ' d', fel = dd < 0, mx = (v[1][0] + v[2][0]) / 2, my = (v[1][1] + v[2][1]) / 2, tw = (t.length * 7.4 + 14) * s, th = 20 * s;
+        h += `<g><title>${esc(fa.namn)} slutar ${sv(fa.slut)} · ${esc(ef.namn)} startar ${sv(ef.start)}</title><rect x="${mx - tw / 2}" y="${my - th / 2}" width="${tw}" height="${th}" rx="${5 * s}" fill="#fff" stroke="${fel ? '#dc2626' : bla}" stroke-width="${1.6 * s}"/>`
+          + `<text x="${mx}" y="${my + 4.4 * s}" text-anchor="middle" font-size="${12.5 * s}" font-weight="700" font-family="Segoe UI,Arial" fill="${fel ? '#dc2626' : bla}">${t}</text></g>`;
+      }
+      antalBer++;
+    });
+    if (p && p.r){
+      const t = 'Vald aktivitet', tw = (t.length * 7.2 + 20) * s, th = 22 * s;
+      h += `<rect x="${p.r[0] - 2 * s}" y="${p.r[1] - 2 * s}" width="${p.r[2] + 4 * s}" height="${p.r[3] + 4 * s}" rx="${8 * s}" fill="none" stroke="${bla}" stroke-width="${3 * s}"/>`;
+      h += `<rect x="${p.r[0] + 8 * s}" y="${p.r[1] - th + 2 * s}" width="${tw}" height="${th}" rx="${5 * s}" fill="${bla}"/><text x="${p.r[0] + 8 * s + tw / 2}" y="${p.r[1] - th / 2 + 6.5 * s}" text-anchor="middle" font-size="${12.5 * s}" font-weight="600" font-family="Segoe UI,Arial" fill="#fff">${t}</text>`;
+    }
+  }
+  $('berLeg').style.display = visaBer && antalBer ? 'block' : 'none';
+  svg.innerHTML = h;
+  svg.querySelectorAll('.spok').forEach(g => g.onclick = e => { e.stopPropagation(); valj(g.dataset.id, false); });
+}
+
+// ---------- Trängsel: hur många aktiviteter som pågår på samma plats en viss vecka
+function varmeFonster(){ const m = mandag(perT()) + varmeVecka * 7 * DAG; return [m, m + 7 * DAG - 1]; }
+function aktivaVecka(){
+  const [a, b] = varmeFonster();
+  return [...REC.values()].filter(r => r.pts && r.pts.length && tid(r.start) <= b && tid(r.slut) >= a && (r.status !== 'klar' || tid(r.slut) >= a));
+}
+function ritaVarme(){
+  const cv = $('varme');
+  $('tbar').style.display = visaVarme ? 'flex' : 'none';
+  if (!visaVarme){ cv.width = 1; cv.height = 1; cv.getContext('2d').clearRect(0, 0, 1, 1); return; }
+  const k = 4, w = Math.ceil(V.W / k), h = Math.ceil(V.H / k), R = Math.max(V.W, V.H) * 0.045 / k;
+  cv.width = w; cv.height = h;
+  const f = new Float32Array(w * h), akt = aktivaVecka();
+  akt.forEach(r => {
+    const pts = r.pts.slice(0, 6), vikt = 1 / Math.sqrt(pts.length);
+    pts.forEach(([x, y]) => {
+      const cx = x / k, cy = y / k, r2 = R * 3;
+      for (let yy = Math.max(0, Math.floor(cy - r2)); yy < Math.min(h, cy + r2); yy++)
+        for (let xx = Math.max(0, Math.floor(cx - r2)); xx < Math.min(w, cx + r2); xx++){
+          const d2 = ((xx - cx) ** 2 + (yy - cy) ** 2) / (R * R); if (d2 < 9) f[yy * w + xx] += vikt * Math.exp(-d2);
+        }
+    });
+  });
+  let mx = 0; for (let i = 0; i < f.length; i++) if (f[i] > mx) mx = f[i];
+  const norm = Math.max(2.5, mx), g = cv.getContext('2d'), im = g.createImageData(w, h);
+  for (let i = 0; i < f.length; i++){
+    const v = Math.min(1, f[i] / norm); if (v < 0.04) continue;
+    const r = 255, gg = Math.round(215 - 185 * v), b = Math.round(40 - 30 * v);
+    im.data[i * 4] = r; im.data[i * 4 + 1] = gg; im.data[i * 4 + 2] = b; im.data[i * 4 + 3] = Math.round(Math.min(0.78, v * 1.1) * 255);
+  }
+  g.putImageData(im, 0, 0);
+  const [a] = varmeFonster();
+  $('tVecka').textContent = `v.${vecka(a)} · ${sv(isoD(a)).replace(/ \d{4}$/, '')}`;
+  $('tInfo').textContent = `${akt.length} aktiviteter pågår · klicka i bilden för att se vilka`;
+}
+function zonLista(x, y){
+  const R = Math.max(V.W, V.H) * 0.07, akt = aktivaVecka().filter(r => r.pts.some(([px, py]) => Math.hypot(px - x, py - y) < R));
+  const p = $('pZon'), [a] = varmeFonster();
+  if (!akt.length){ p.style.display = 'none'; return; }
+  p.innerHTML = `<button class="x">×</button><h3>${akt.length} aktiviteter här v.${vecka(a)}</h3>` +
+    akt.sort((q, w) => (ORD[q.status] ?? 9) - (ORD[w.status] ?? 9)).map(r => `<div class="it" data-id="${esc(r.id)}"><span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${farg(r.status)};margin-right:6px"></span>${esc(r.namn)}</span><small>${sv(r.start).replace(/ \d{4}$/, '')} – ${sv(r.slut).replace(/ \d{4}$/, '')}</small></div>`).join('');
+  p.style.display = 'block';
+  p.querySelector('.x').onclick = () => p.style.display = 'none';
+  p.querySelectorAll('.it').forEach(d => d.onclick = () => valj(d.dataset.id, false));
+  p.onpointerdown = e => e.stopPropagation();
+}
+
+// ---------- Förändringar sedan föregående vy (vecka)
+let FORR = null;
+function forandringar(){
+  FORR = null;
+  V.poster.forEach(p => p.el && p.el.classList.remove('andrad'));
+  const kand = VYER.map((v, j) => ({ v, j })).filter(x => x.j !== vi && x.v.per && V.per && x.v.per < V.per).sort((a, b) => b.v.per.localeCompare(a.v.per));
+  const fv = kand.length ? kand[0].v : (vi > 0 ? VYER[vi - 1] : null);
+  if (!fv) return;
+  const forut = new Map(); (fv.akt && fv.akt.length ? fv.akt : fv.poster).forEach(a => forut.set(a.id, a));
+  const nu = [...REC.values()], ut = { klara: [], forsenade: [], framsteg: [], nya: [], borta: [], fv };
+  nu.forEach(r => {
+    const f = forut.get(r.id);
+    if (!f){ if (r.status !== 'klar') ut.nya.push(r); return; }
+    if (r.status === 'klar' && f.status !== 'klar') ut.klara.push(r);
+    else if (r.status === 'forsenad' && f.status !== 'forsenad') ut.forsenade.push(r);
+    else if ((r.progress || 0) - (f.progress || 0) >= 1) ut.framsteg.push(Object.assign({ fran: f.progress || 0 }, r));
+  });
+  forut.forEach((f, id) => { if (!REC.has(id) && f.status !== 'klar') ut.borta.push(f); });
+  FORR = ut;
+  const andr = new Set([...ut.klara, ...ut.forsenade, ...ut.framsteg, ...ut.nya].map(r => r.id));
+  V.poster.forEach(p => { if (andr.has(p.id)) p.el.classList.add('andrad'); });
+}
+function visaForandringar(){
+  const p = $('pAndr');
+  if (p.style.display === 'block'){ p.style.display = 'none'; V.poster.forEach(x => x.el.classList.remove('andrad')); return; }
+  forandringar();
+  const u = FORR; if (!u) return;
+  const kort = s => sv(s).replace(/ \d{4}$/, '');
+  const grupp = (rub, l, txtF) => l.length ? `<div class="g">${rub} (${l.length})</div>` + l.map(r => `<div class="it" data-id="${esc(r.id)}"><span>${esc(r.namn)}</span><small>${txtF(r)}</small></div>`).join('') : '';
+  const n = u.klara.length + u.forsenade.length + u.framsteg.length + u.nya.length + u.borta.length;
+  p.innerHTML = `<button class="x">×</button><h3>Sedan ${esc(u.fv.namn || u.fv.titel || 'föregående vy')}</h3>` +
+    (n ? '' : '<div style="color:#6b7587">Inga skillnader i status eller % klart.</div>') +
+    grupp('Blev klara', u.klara, r => 'klar') +
+    grupp('Blev försenade', u.forsenade, r => 'slut ' + kort(r.slut)) +
+    grupp('Gick framåt', u.framsteg.sort((a, b) => (b.progress - b.fran) - (a.progress - a.fran)), r => `${Math.round(r.fran)} → ${Math.round(r.progress)} %`) +
+    grupp('Nya i bilden', u.nya, r => 'start ' + kort(r.start)) +
+    grupp('Inte längre med', u.borta, r => txt(r.status));
+  p.style.display = 'block';
+  p.querySelector('.x').onclick = () => { p.style.display = 'none'; V.poster.forEach(x => x.el.classList.remove('andrad')); };
+  p.querySelectorAll('.it').forEach(d => d.onclick = () => { if (REC.has(d.dataset.id)) valj(d.dataset.id, true); });
+  p.onpointerdown = e => e.stopPropagation();
+  V.poster.forEach(x => x.el.classList.remove('andrad'));
+  const andr = new Set([...u.klara, ...u.forsenade, ...u.framsteg, ...u.nya].map(r => r.id));
+  V.poster.forEach(x => { if (andr.has(x.id)) x.el.classList.add('andrad'); });
+}
+
+// ---------- Rapporter från fältet (sparas i webbläsaren tills de laddas ned som fil)
+const RKEY = 'nsvFalt:' + location.pathname;
+function rapporter(){ try { return JSON.parse(localStorage.getItem(RKEY) || '{}'); } catch (e) { return MINNE; } }
+let MINNE = {};
+function sparaRapporter(o){ MINNE = o; try { localStorage.setItem(RKEY, JSON.stringify(o)); } catch (e) { /* bara i minnet */ } }
+function visaRapport(){
+  const p = $('pRapp');
+  if (p.style.display === 'block'){ p.style.display = 'none'; return; }
+  const all = Object.values(rapporter());
+  let namn = ''; try { namn = localStorage.getItem('nsvFaltNamn') || ''; } catch (e) {}
+  p.innerHTML = `<button class="x">×</button><h3>Dina rapporter (${all.length})</h3>
+    ${all.length ? all.map(r => `<div class="it" data-id="${esc(r.k)}"><span>${esc(r.namn)}</span><small>${[r.progress != null ? r.progress + ' %' : '', r.hinder ? 'hinder' : '', r.hinderLost ? 'löst' : ''].filter(Boolean).join(' · ')}</small></div>`).join('') : '<div style="color:#6b7587">Välj en aktivitet och öppna Rapportera i kortet.</div>'}
+    <div class="g">Ditt namn</div><input type="text" id="rNamn" value="${esc(namn)}" placeholder="Förnamn Efternamn">
+    <div class="knappar"><button class="k pri" id="rFil"${all.length ? '' : ' disabled'}>Spara som fil</button><button class="k" id="rRensa"${all.length ? '' : ' disabled'}>Töm</button></div>
+    <div style="color:#6b7587;font-size:12px;margin-top:8px">Skicka filen till planeraren. Den läses in i SketchUp under HTML-planering › Läs in fältuppdatering.</div>`;
+  p.style.display = 'block';
+  p.querySelector('.x').onclick = () => p.style.display = 'none';
+  p.querySelectorAll('.it').forEach(d => d.onclick = () => { if (REC.has(d.dataset.id)) valj(d.dataset.id, true); });
+  $('rNamn').oninput = () => { try { localStorage.setItem('nsvFaltNamn', $('rNamn').value); } catch (e) {} };
+  $('rFil').onclick = () => {
+    const d = new Date(), stamp = d.toISOString().slice(0, 16).replace('T', ' ').replace(':', '');
+    const data = { typ: 'nsv-falt', version: 1, av: $('rNamn').value.trim(), skapad: d.toISOString(), vy: V.titel || '', rader: Object.values(rapporter()).map(r => Object.assign({ av: $('rNamn').value.trim() }, r)) };
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `NSV fältuppdatering ${stamp}${data.av ? ' ' + data.av : ''}.json`; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  $('rRensa').onclick = () => { if (confirm('Ta bort alla dina rapporter i den här webbläsaren?')){ sparaRapporter({}); p.style.display = 'none'; kort(); lista(); verktygsknappar(); } };
+  p.onpointerdown = e => e.stopPropagation();
+}
+function verktygsknappar(){
+  const n = Object.keys(rapporter()).length;
+  $('bRapp').innerHTML = n ? `Rapport <b>(${n})</b>` : 'Rapport';
+  const u = FORR, na = u ? u.klara.length + u.forsenade.length + u.framsteg.length + u.nya.length + u.borta.length : 0;
+  $('bAndr').disabled = !u; $('bAndr').title = u ? 'Vad som ändrats sedan ' + (u.fv.namn || u.fv.titel) : 'Kräver en tidigare vecka som flik i samma fil (spara den interaktiva sidan till samma fil varje vecka)';
+  $('bAndr').innerHTML = u ? `Förändringar <b>(${na})</b>` : 'Förändringar';
+  $('bVarme').classList.toggle('pa', visaVarme); $('bSpok').classList.toggle('pa', visaSpok); $('bBer').classList.toggle('pa', visaBer);
+}
+$('bAndr').onclick = visaForandringar;
+$('bVarme').onclick = () => { visaVarme = !visaVarme; ritaVarme(); verktygsknappar(); if (!visaVarme) $('pZon').style.display = 'none'; };
+$('bSpok').onclick = () => { visaSpok = !visaSpok; ritaOvl(); verktygsknappar(); };
+$('bBer').onclick = () => { visaBer = !visaBer; $('sBer').style.display = visaBer ? '' : 'none'; ritaOvl(); verktygsknappar(); };
+$('sBer').onchange = () => { berLage = $('sBer').value; ritaOvl(); };
+$('bRapp').onclick = visaRapport;
+$('tReg').oninput = () => { varmeVecka = +$('tReg').value; ritaVarme(); if ($('pZon').style.display === 'block') $('pZon').style.display = 'none'; };
+$('tbar').onpointerdown = e => e.stopPropagation();
+
+// Panorera och zooma
+function tillampa(anim){ const sc = $('scen'); sc.style.transition = anim ? 'transform .45s ease' : ''; sc.style.transform = `translate(${TX}px,${TY}px) scale(${S})`; }
+function passa(){ const m = $('yta').getBoundingClientRect(); S = Math.min(m.width / V.W, m.height / V.H) * 0.97; TX = (m.width - V.W * S) / 2; TY = (m.height - V.H * S) / 2; tillampa(true); }
+function zoomVid(f, cx, cy){ const m = $('yta').getBoundingClientRect(); cx = cx ?? m.width / 2; cy = cy ?? m.height / 2; const ns = Math.max(0.05, Math.min(8, S * f)); TX = cx - (cx - TX) * ns / S; TY = cy - (cy - TY) * ns / S; S = ns; }
+function fokus(p){
+  const m = $('yta').getBoundingClientRect(), pts = [...(p.r ? [[p.r[0], p.r[1]], [p.r[0] + p.r[2], p.r[1] + p.r[3]]] : []), ...(p.ank || p.pts || [])];
+  if (!pts.length) return;
+  const x0 = Math.min(...pts.map(q => q[0])), x1 = Math.max(...pts.map(q => q[0])), y0 = Math.min(...pts.map(q => q[1])), y1 = Math.max(...pts.map(q => q[1]));
+  const fit = Math.min(m.width / (x1 - x0 + 160), m.height / (y1 - y0 + 160));
+  S = Math.max(Math.min(fit, Math.min(m.width / V.W, m.height / V.H) * 2.5), Math.min(m.width / V.W, m.height / V.H));
+  TX = m.width / 2 - (x0 + x1) / 2 * S; TY = m.height / 2 - (y0 + y1) / 2 * S; tillampa(true);
+}
+const yta = $('yta'); let drag = null, droggade = false;
+yta.addEventListener('wheel', e => { e.preventDefault(); const m = yta.getBoundingClientRect(); zoomVid(Math.exp(-e.deltaY * 0.0015), e.clientX - m.left, e.clientY - m.top); tillampa(); }, { passive: false });
+yta.addEventListener('pointerdown', e => { if (e.target.closest('#kort,#zoom,.panel,#tbar')) return; drag = { x: e.clientX, y: e.clientY, tx: TX, ty: TY, rorde: false }; yta.classList.add('drag'); });
+window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 3) drag.rorde = true; TX = drag.tx + dx; TY = drag.ty + dy; tillampa(); });
+window.addEventListener('pointerup', e => {
+  if (drag && !drag.rorde && !e.target.closest('.hs,.lr,.spok,#kort,#zoom,.panel,#tbar') && e.target.closest('#yta')){
+    if (visaVarme){ const m = yta.getBoundingClientRect(); zonLista((e.clientX - m.left - TX) / S, (e.clientY - m.top - TY) / S); }
+    else valj(null);
+  }
+  droggade = !!(drag && drag.rorde); drag = null; yta.classList.remove('drag');
+});
+document.addEventListener('click', e => { if (droggade){ droggade = false; e.stopPropagation(); } }, true);
+$('zIn').onclick = () => { zoomVid(1.4); tillampa(true); };
+$('zUt').onclick = () => { zoomVid(1 / 1.4); tillampa(true); };
+$('zPassa').onclick = passa;
+$('sok').oninput = lista;
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'Escape') valj(null);
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown'){ e.preventDefault(); bladdra(1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp'){ e.preventDefault(); bladdra(-1); }
+});
+window.addEventListener('resize', passa);
+// Länk till en aktivitet: sidan.html#id öppnar den direkt (QR-koderna på utskriften använder det)
+function franHash(){
+  const id = decodeURIComponent((location.hash || '').slice(1)); if (!id) return false;
+  let j = VYER.length - 1; for (let i = VYER.length - 1; i >= 0; i--) if ((VYER[i].poster || []).some(p => p.id === id) || (VYER[i].akt || []).some(p => p.id === id)){ j = i; break; }
+  if (j !== vi) visaVy(j);
+  if (REC.has(id)){ setTimeout(() => valj(id, true), 80); return true; }
+  return false;
+}
+visaVy(VYER.length - 1);
+franHash();
+window.addEventListener('hashchange', () => { const id = decodeURIComponent((location.hash || '').slice(1)); if (id && id !== vald) franHash(); });
+</script></body></html>

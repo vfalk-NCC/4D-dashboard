@@ -32,6 +32,12 @@ function lbFore(acts) {
   return ut;
 }
 
+/* Fotot kan vara en bild (ImageBitmap/canvas) från photo-hires.js – blob-adresser kräver en Blob. */
+async function lbBlob(img) {
+  if (img instanceof Blob) return img;
+  const w = img.width, h = img.height, c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(img, 0, 0);
+  const b = await new Promise(r => c.toBlob(r, "image/png")); if (!b) throw new Error("kunde inte göra om fotot till en bild"); return b;
+}
 /* Fotot → data till sidan: alla aktiviteter som syns i bilden får en punkt (som när SketchUp tar en lägesbild). */
 async function lbData(foto, inst, vy) {
   const at = (typeof ganttAsOf !== "undefined" && ganttAsOf) || todayISO();
@@ -40,6 +46,7 @@ async function lbData(foto, inst, vy) {
   const c = document.createElement("canvas"); c.width = PW; c.height = PH; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(st.bmp, 0, 0, PW, PH);
   const prev = await new Promise(r => c.toBlob(r, "image/png"));
   if (foto.prevUrl) URL.revokeObjectURL(foto.prevUrl); if (foto.fullUrl) URL.revokeObjectURL(foto.fullUrl);
+  foto.blob = await lbBlob(foto.blob);
   foto.prevUrl = URL.createObjectURL(prev); foto.fullUrl = URL.createObjectURL(foto.blob); foto.w = bw; foto.h = bh; foto.pw = PW;
   const placed = st.placed;
   const poster = st.cards.filter(cd => !cd.a.__free).map(cd => Object.assign(lbAkt(cd.a, at), placed ? { x: cd.ax * f, y: cd.ay * f } : { x: null, y: null }));
@@ -75,7 +82,8 @@ async function lbVisa(inst, vy, flik) {
   const data = await lbData(LB.foto, inst, vy);
   LB.vy = vy || null; LB.inst = data.inst; LB.osparat = false; LB.data = data;
   const vard = `<script>window.sketchup = (window.opener && window.opener.lbHost ? window.opener : window.parent).lbHost(window);</script>`;
-  LB.html = mall.replace("<!--VARD-->", vard).replace("__DATA__", () => JSON.stringify(data).replace(/<\//g, "<\\/")).replace("__BW__", String(data.w));
+  LB.html = mall.replace("<!--VARD-->", vard).replace("__DATA__", () => JSON.stringify(data).replace(/<\//g, "<\\/")).replace("__BW__", String(data.w))
+    .replace(/Tar bilden i hög upplösning i SketchUp…/g, "Hämtar hela TC-fotot …").replace(/Skickar bilden till SketchUp…/g, "Sparar …");
   const ram = () => {
     if (lbOpen()) { try { LB.win.close(); } catch (e) { /* */ } LB.win = null; }
     if (!LB.wrap) { LB.wrap = document.createElement("div"); LB.wrap.className = "lb-wrap"; (document.fullscreenElement || document.body).appendChild(LB.wrap); }
@@ -96,7 +104,7 @@ function lbAnpassa(w, data) {
   doc.querySelectorAll("button").forEach(b => {
     const t = b.textContent.trim();
     if (t.startsWith("Ny bild från SketchUp")) { b.textContent = "Ny bild från TC-kameran"; b.title = "Tar ett nytt (högupplöst) foto med kameran som den står i Trimble Connect just nu"; }
-    if (/^(Ritningslayout|Interaktiv HTML|IFC till TC)/.test(t)) { b.disabled = true; b.title = "Finns bara i SketchUp än så länge"; b.style.opacity = ".45"; }
+    if (/^(Ritningslayout|IFC till TC)/.test(t)) { b.disabled = true; b.title = "Finns bara i SketchUp än så länge"; b.style.opacity = ".45"; }
     if (t.startsWith("Importera tidplan")) b.style.display = "none";
   });
   const ifc = doc.querySelector('button[onclick^="ifcExport"]'); if (ifc && ifc.parentElement) ifc.parentElement.querySelectorAll("label,select").forEach(e => { e.style.display = "none"; });
@@ -109,16 +117,34 @@ function lbAnpassa(w, data) {
     if (full > 1.05) opt.push([Math.round(full * 1000) / 1000, `Hela TC-fotot (${F.w}×${F.h} px)`]);
     up.innerHTML = opt.map(([v, t]) => `<option value="${v}">${t}</option>`).join(""); up.value = String(opt[opt.length - 1][0]);
   }
+  // Interaktiv HTML: ny fil, eller lägg till vyn som flik i en befintlig interaktiv lägesbild (väljs först, medan klicket gäller)
+  const ih = doc.querySelector('button[onclick="tillHtml()"]');
+  if (ih) {
+    ih.onclick = () => { LB.htmlBas = null; w.tillHtml(); };
+    const t = doc.createElement("button"); t.style.flex = "0 0 auto"; t.textContent = "+ flik"; t.title = "Lägg till den här vyn som en ny flik i en befintlig interaktiv lägesbild (välj filen)";
+    t.onclick = () => {
+      const inp = doc.createElement("input"); inp.type = "file"; inp.accept = ".html,.htm,text/html";
+      inp.onchange = () => { const f = inp.files && inp.files[0]; if (!f) return; f.text().then(txt => {
+        const m = /<script type="application\/json" id="nsvvyer">([\s\S]*?)<\/script>/.exec(txt); let v = null; try { v = m && JSON.parse(m[1]); } catch (e) { v = null; }
+        if (!Array.isArray(v)) { w.status("Filen är inte en interaktiv lägesbild."); return; }
+        LB.htmlBas = { vyer: v, namn: f.name }; w.tillHtml(); }); };
+      inp.click();
+    };
+    ih.after(t);
+  }
   // Spara JPG: samma bild som PNG, men ca en sjättedel så stor (Victor: "under 10 MB?")
   const png = doc.querySelector('button[onclick="spara(\'png\')"]');
   if (png) { const j = doc.createElement("button"); j.className = "pri"; j.style.flex = "1"; j.textContent = "Spara JPG"; j.title = "JPG i mycket hög kvalitet (95 %) – ser likadan ut som PNG men blir ca en sjättedel så stor"; j.onclick = () => { LB.jpg = true; w.spara("png"); }; png.after(j); png.title = "Förlustfri PNG – exakt samma pixlar (stor fil)"; }
-  const h1 = doc.querySelector(".topp h1");
-  if (h1) {
+  const topp = doc.querySelector(".topp");
+  if (topp) {
+    const h1 = doc.createElement("div"); h1.className = "rad lb-tc"; h1.style.flexWrap = "wrap"; topp.appendChild(h1);
     const mk = (txt, tit, fn) => { const b = doc.createElement("button"); b.className = "liten"; b.textContent = txt; b.title = tit; b.onclick = fn; h1.appendChild(b); return b; };
     if (!lbOpen()) mk("⧉ Egen flik", "Öppna lägesbilden i en egen flik i webbläsaren", () => lbVisa(LB.inst, LB.vy, true));
+    mk("Gamla redigeraren", "Öppna fotot i den tidigare bildredigeraren i dashboarden (Foto med bubblor)", () => { lbStang(); if (typeof phbOldEditor === "function") phbOldEditor(); });
     mk("Stäng", "Stäng lägesbilden", () => lbStang());
   }
-  if (data && data.__info && typeof w.status === "function") w.status(data.__info);
+  const info = [data && data.__info, LB.foto && LB.foto.note ? "Foto: " + LB.foto.note : ""].filter(Boolean).join(" · ");
+  if (info && typeof w.status === "function") w.status(info);
 }
 function lbStang(fraga = true) {
   const w = lbPage();
@@ -132,7 +158,7 @@ async function lbStart(st) {
   LB.busy = true;
   try {
     if (!phbLast || !phbLast.blob) { modelToast("Ta ett foto först (kameraknappen i Gantt)"); return; }
-    LB.foto = { blob: phbLast.blob, cam: phbLast.cam };
+    LB.foto = { blob: phbLast.blob, cam: phbLast.cam, note: phbLast.note || "" };
     modelToast("Öppnar lägesbilden …");
     await lbVisa(null, null);
   } catch (e) { console.warn("Lägesbild", e); modelToast("Kunde inte öppna lägesbilden: " + ((e && e.message) || e)); }
@@ -146,7 +172,7 @@ async function lbNyttFoto(cam, inst, vy, page) {
     const V = typeof phrViewer === "function" ? phrViewer() : API.viewer;
     const now = await V.getCamera().catch(() => null) || cam;
     const shot = await phbTake(now, t => say("Tar foto i Trimble Connect: " + t));
-    LB.foto = { blob: shot.img, cam: now }; phbLast = { blob: shot.img, cam: now };
+    LB.foto = { blob: shot.img, cam: now, note: shot.note || "" }; phbLast = { blob: shot.img, cam: now, note: shot.note || "" };
     if (shot.note) modelToast("Foto: " + shot.note);
     await lbVisa(inst, vy, !!lbOpen());
   } catch (e) { console.warn("Lägesbild foto", e); say("Kunde inte ta fotot: " + ((e && e.message) || e)); }
@@ -208,7 +234,26 @@ window.lbHost = function (pw) {
     statusStart: (titel, text) => say(text || titel || ""),
     statusUpd: (a, text) => say(text || ""),
     statusSlut: () => {},
-    htmlStart: () => say("Interaktiv HTML finns bara i SketchUp än."), htmlDel: () => {},
+    htmlStart: (n, meta) => { LB.hin = { n: +n, delar: [], meta: parse(meta) }; },
+    htmlDel: async (i, text) => {
+      const hi = LB.hin; if (!hi) return; hi.delar[+i] = text; if (hi.delar.filter(x => x != null).length < hi.n) return;
+      LB.hin = null; const meta = hi.meta, bas = LB.htmlBas; LB.htmlBas = null;
+      try {
+        const r = await fetch("lagesbild/interaktiv.html?v=" + encodeURIComponent(LB_VER)); if (!r.ok) throw new Error("kunde inte läsa interaktiv.html");
+        const mall = await r.text();
+        const vy = { namn: LB.vy || meta.titel || "Lägesbild", titel: meta.titel || "", W: meta.W, H: meta.H, farger: meta.farger, txt: meta.txt, poster: meta.poster || [], bild: hi.delar.join(""),
+          akt: meta.akt || [], per: meta.per, hinder: meta.hinder || {}, qrUrl: meta.qrUrl };
+        let vyer = [vy];
+        if (bas) vyer = bas.vyer.filter(v => !(v.namn === vy.namn && v.titel === vy.titel)).concat([vy]);
+        const html = mall.replace("__VYER__", () => JSON.stringify(vyer).replace(/<\//g, "<\\/"));
+        const td = (meta.inst && meta.inst.titelDatum) || meta.per || todayISO(), vk = iso => String(lbVecka(iso)).padStart(2, "0") + iso.slice(2, 4);
+        const forra = new Date(new Date(td + "T00:00:00Z").getTime() - 7 * 864e5).toISOString().slice(0, 10);
+        const namn = bas ? bas.namn.replace(/\.html?$/i, "") : `NSV - Lägesbild interaktiv - v${vk(forra)} ↔ v${vk(td)}`;
+        const blob = new Blob([html], { type: "text/html" }), url = pw.URL.createObjectURL(blob), a = pw.document.createElement("a");
+        a.href = url; a.download = namn + ".html"; pw.document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => pw.URL.revokeObjectURL(url), 8000);
+        say(`Sparad: ${namn}.html (${vyer.length} ${vyer.length === 1 ? "vy" : "vyer"}, ${(blob.size / 1e6).toFixed(1)} MB) – i Hämtade filer.`);
+      } catch (e) { say("Kunde inte spara den interaktiva sidan: " + ((e && e.message) || e)); }
+    },
     ritStart: () => say("Ritningslayouten finns bara i SketchUp än."), ritDel: () => {},
     lbIfc: () => say("IFC till TC finns bara i SketchUp."), lbIfcDel: () => {},
     oppna: () => {}
