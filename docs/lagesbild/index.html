@@ -7,7 +7,7 @@ window.addEventListener("load", function () { setTimeout(function () {
   var h = null;
   try { h = window.opener && window.opener.lbHtml ? window.opener : null; } catch (e) { h = null; }
   try { if (!h && window.parent !== window && window.parent.lbHtml) h = window.parent; } catch (e) { /* annat ursprung */ }
-  var html = null; try { html = h && h.lbHtml(); } catch (e) { html = null; }
+  var html = null; try { html = h && h.lbHtml(window); } catch (e) { html = null; }
   if (!html) { document.body.textContent = "Öppna lägesbilden från Foto med bubblor i 4D-dashboarden i Trimble Connect (fliken har tappat kontakten med dashboarden)."; return; }
   document.open(); document.write(html); document.close();
   h.lbKlar(window);
