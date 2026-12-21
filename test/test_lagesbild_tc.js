@@ -53,7 +53,7 @@ seed('plan_items.json', [
     r.fulfill({ status: 405, body: '' });
   });
   await page.route('https://api.open-meteo.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"current_weather":{},"daily":{}}' }));
-  await page.addInitScript(() => { localStorage.setItem('4ddash-settings', JSON.stringify({ githubToken: 't' })); localStorage.setItem('4ddash-unlocked', '1'); localStorage.setItem('4ddash-test-modelctl', '1'); });
+  await page.addInitScript(() => { localStorage.setItem('4ddash-settings', JSON.stringify({ githubToken: 't' })); localStorage.setItem('4ddash-unlocked', '1'); localStorage.setItem('4ddash-test-modelctl', '1'); localStorage.setItem('4ddash-phb-ui', 'tc'); });
   await page.goto(`http://localhost:${PORT}/index.html`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   const fail = m => { throw new Error(m); };
@@ -62,7 +62,7 @@ seed('plan_items.json', [
   const [lb] = await Promise.all([page.context().waitForEvent('page'), page.click('#phbLb')]);
   const lbErr = []; lb.on('pageerror', e => { lbErr.push(e.message); console.log('LBERR', e.message); });
   lb.on('dialog', d => d.accept(d.type() === 'prompt' ? 'Testvy' : undefined));
-  await lb.waitForFunction(() => document.getElementById('c') && document.getElementById('c').width > 0 && document.querySelector('.topp h1 button:last-child') && /Stäng/.test(document.querySelector('.topp h1 button:last-child').textContent), null, { timeout: 15000 });
+  await lb.waitForFunction(() => document.getElementById('c') && document.getElementById('c').width > 0 && document.querySelector('.topp .lb-tc button:last-child') && /Stäng/.test(document.querySelector('.topp .lb-tc button:last-child').textContent), null, { timeout: 15000 });
   await lb.waitForTimeout(1200);
   const info = await lb.evaluate(() => ({ title: document.title, w: document.getElementById('c').width, radInfo: document.getElementById('radInfo').textContent, kalla: document.getElementById('kallaTxt').textContent,
     up: [...document.getElementById('upplos').options].map(o => o.value + ':' + o.textContent), nyBild: [...document.querySelectorAll('button')].some(b => /TC-kameran/.test(b.textContent)), status: document.getElementById('status').textContent }));
@@ -91,14 +91,34 @@ seed('plan_items.json', [
   // SVG
   const [dl2] = await Promise.all([lb.waitForEvent('download', { timeout: 30000 }), lb.evaluate(() => spara('svg'))]);
   if (!/<svg/.test(fs.readFileSync(await dl2.path(), 'utf8').slice(0, 500))) fail('inte SVG');
+  // Interaktiv HTML → fil som fungerar fristående
+  const [dh] = await Promise.all([lb.waitForEvent('download', { timeout: 60000 }), lb.evaluate(() => { const b = document.querySelector('button[onclick="tillHtml()"]'); window.__dbg = [b.disabled, b.textContent, String(b.onclick).slice(0, 80)]; b.click(); })]).catch(async e => { console.log('DBG', await lb.evaluate(() => [window.__dbg, document.getElementById('status').textContent])); throw e; });
+  if (!/Lägesbild interaktiv/.test(await lb.evaluate(() => document.getElementById('status').textContent))) fail('status efter interaktiv HTML');
+  const hp = await dh.path(), htxt = fs.readFileSync(hp, 'utf8');
+  if (!/id="nsvvyer">\[/.test(htxt)) fail('interaktiv HTML saknar vyer');
+  const hv = await browser.newPage(); const hErr = []; hv.on('pageerror', e => hErr.push(e.message));
+  fs.copyFileSync(hp, '/tmp/lb_interaktiv.html'); await hv.goto('file:///tmp/lb_interaktiv.html'); await hv.waitForTimeout(1500);
+  const nB = await hv.evaluate(() => JSON.parse(document.getElementById('nsvvyer').textContent)[0].poster.length);
+  console.log('interaktiv', (htxt.length / 1e6).toFixed(2) + ' MB', 'bubblor', nB, hErr);
+  if (!nB || hErr.length) fail('interaktiva sidan fungerar inte');
+  await hv.screenshot({ path: '/tmp/lb_interaktiv.png' }); await hv.close();
   if (lbErr.length) fail('fel i lägesbilden: ' + lbErr.join(' | '));
   if (errors.length) fail('sidfel: ' + errors.join(' | '));
   // Stäng
-  await lb.click('.topp h1 button:last-child'); await page.waitForTimeout(300);
+  await lb.click('.topp .lb-tc button:last-child'); await page.waitForTimeout(300);
   if (!lb.isClosed()) fail('fliken stängdes inte');
+  // Standard (Victor): kameraknappen öppnar lägesbilden direkt, även när fotot är en bild (ImageBitmap) från högupplösningen
+  await page.evaluate(() => { const d0 = document.getElementById('phbDlg'); if (d0) d0.remove(); localStorage.setItem('4ddash-phb-ui', 'sketchup'); const t0 = phbTake; window.phbTake = phbTake = async (...a) => { const r = await t0(...a); return Object.assign({}, r, { img: await createImageBitmap(r.img) }); }; });
+  const [lb2] = await Promise.all([page.context().waitForEvent('page'), page.dispatchEvent('#ganttPhotoBtn', 'click')]);
+  await lb2.waitForFunction(() => document.getElementById('c') && document.getElementById('c').width > 0 && [...document.querySelectorAll('.topp .lb-tc button')].some(b => b.textContent === 'Gamla redigeraren'), null, { timeout: 20000 });
+  if (await page.$('#phbDlg')) fail('gamla dialogen öppnades');
+  await lb2.evaluate(() => [...document.querySelectorAll('.topp .lb-tc button')].find(b => b.textContent === 'Gamla redigeraren').click());
+  await page.waitForSelector('#phbDlg canvas', { timeout: 15000 });
+  await page.click('#phbClose').catch(() => {}); await page.waitForTimeout(300);
+  await page.evaluate(() => { const d = document.getElementById('phbDlg'); if (d) d.remove(); localStorage.setItem('4ddash-phb-ui', 'tc'); });
   // Ingen flik tillåten → ram över dashboarden; Ny bild från TC-kameran laddar om med samma inställningar
   await page.evaluate(() => { window.open = () => null; });
-  await page.click('#phbLb');
+  await page.evaluate(() => lbStart());
   await page.waitForFunction(() => { const f = document.querySelector('.lb-frame'); return f && f.contentDocument && f.contentDocument.getElementById('c') && f.contentDocument.getElementById('c').width > 0; }, null, { timeout: 15000 });
   const fr = page.frameLocator('.lb-frame');
   await page.waitForTimeout(800);
@@ -107,9 +127,9 @@ seed('plan_items.json', [
   await page.waitForTimeout(1000);
   await page.evaluate(() => { const w = document.querySelector('.lb-frame').contentWindow; w.sketchup.nyBild(JSON.stringify(w.inst())); });
   await page.waitForFunction(() => { const w = document.querySelector('.lb-frame').contentWindow; return w.document.getElementById('c') && w.document.getElementById('c').width > 0 && w.document.getElementById('oTitel') && !w.document.getElementById('oTitel').checked; }, null, { timeout: 15000 });
-  const knappar = await page.evaluate(() => [...document.querySelector('.lb-frame').contentDocument.querySelectorAll('.topp h1 button')].map(b => b.textContent));
+  const knappar = await page.evaluate(() => [...document.querySelector('.lb-frame').contentDocument.querySelectorAll('.topp .lb-tc button')].map(b => b.textContent));
   if (!knappar.includes('⧉ Egen flik')) fail('Egen flik-knappen saknas i ramen: ' + knappar);
-  await fr.locator('.topp h1 button:last-child').click(); await page.waitForTimeout(300);
+  await fr.locator('.topp .lb-tc button:last-child').click(); await page.waitForTimeout(300);
   if (await page.$('.lb-wrap')) fail('ramen stängdes inte');
   if (errors.length) fail('sidfel: ' + errors.join(' | '));
   console.log('LÄGESBILD TC OK');
