@@ -55,7 +55,7 @@ async function vidSnapshot() { let s = await API.viewer.getSnapshot(); return aw
     const back = await API.viewer.getCamera(); const camBack = Math.abs(back.position.x - c.position.x) < 1e-6 && Math.abs((back.fieldOfView || 0) - (c.fieldOfView || 0)) < 1e-9 && (back.orthoSize || 0) === (c.orthoSize || 0);
     // gizmo (röd ruta) får inte finnas i bilden
     let red = 0; for (let i = 0; i < A.length; i += 4 * 3) if (A[i] > 230 && A[i + 1] < 30 && A[i + 2] < 30) red++;
-    return { n: r.n, note: r.note, w: img.width, h: img.height, mad: s / n, bigFrac: big / n, red, camBack, ms: Math.round(ms), cal: localStorage.getItem('4ddash-phb-hrcal'), sets: window.__sets };
+    return { n: r.n, note: r.note, w: img.width, h: img.height, mad: s / n, bigFrac: big / n, red, camBack, ms: Math.round(ms), sets: window.__sets };
   }, [c, N, opts || {}]);
   const check = (name, r, N, W, H) => { console.log(name, JSON.stringify(r));
     if (r.n !== N) fail(name + ': fick ' + r.n + '× ' + r.note); if (r.w !== W * N || r.h !== H * N) fail(name + ': storlek');
@@ -66,11 +66,6 @@ async function vidSnapshot() { let s = await API.viewer.getSnapshot(); return aw
   const camO = { ...cam, projectionType: 'ortho', orthoSize: 70 };
   check('ortho 3× (mäts)', await run(camO, 3, { __orthoMode: 'h2', clearCal: true }), 3, 900, 560);
   check('ortho 2× annan skala', await run(camO, 2, { __orthoMode: 'w1', clearCal: true }), 2, 900, 560);
-  // Fel mätning i minnet → hopsättningen underkänns, vanligt foto, mätningen nollställs
-  await page.evaluate(() => localStorage.setItem('4ddash-phb-hrcal', JSON.stringify({ fovAxis: 'v' })));
-  const bad2 = await run(cam, 3, { __axis: 'h' }); console.log('fel mätning', JSON.stringify(bad2));
-  if (bad2.n !== 1 || !/passade inte/.test(bad2.note) || !bad2.camBack) fail('fel mätning ska ge vanligt foto');
-  const again = await run(cam, 2, { __axis: 'h' }); if (again.n !== 2) fail('ny mätning efter fel: ' + again.note);
   // N = 1 och okänd kamera
   const one = await run(cam, 1, {}); if (one.n !== 1) fail('1×');
   const unk = await page.evaluate(async c => { const r = await phrSnapshot({ foo: 1, position: { x: 0, y: 0, z: 0 } }, 3); return { n: r.n, note: r.note }; }, cam); if (unk.n !== 1 || !/okänt/.test(unk.note)) fail('okänd kamera: ' + unk.note);
