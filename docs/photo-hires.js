@@ -7,7 +7,7 @@
    TC-bildens geometri (brännvidd i x och y, bildens mitt; ortho: skala i x och y) mäts varje gång med två provbilder.
    Efteråt jämförs den hopsatta bilden (förminskad) med det vanliga fotot – passar den inte används det vanliga fotot. */
 
-const PHR_KEY = "4ddash-phb-res", PHR_MAXPX = 50e6;
+const PHR_KEY = "4ddash-phb-res", PHR_MAXPX = 50e6, PHR_VER = "version 2026-12-21 11:30";
 const phrSleep = ms => new Promise(r => setTimeout(r, ms));
 function phrFactor() { try { const v = Number(localStorage.getItem(PHR_KEY)); return [1, 2, 3, 4].includes(v) ? v : 3; } catch (e) { return 3; } }
 function phrSetFactor(v) { try { localStorage.setItem(PHR_KEY, String(v)); } catch (e) { /* ingen lagring */ } }
@@ -197,16 +197,28 @@ async function phrSnapshot(cam0, N, onStep) {
       await phrGo(t.cam); const shot = await phrStill(wait);
       if (!fr.ortho && zs == null) { // första rutan: hur mycket zoomade TC faktiskt? (fieldOfView kan tolkas annorlunda) – mäts mot grundbilden
         let gf = null; try { gf = await phrViewer().getCamera(); } catch (e) { /* */ }
-        const T = phrThumb(shot.bmp, TW), kb = { fx: K.fx * sc, fy: K.fy * sc, cx: K.cx * sc, cy: K.cy * sc }, kt = z => ({ fx: K.fx * N * z * sc, fy: K.fy * N * z * sc, cx: K.cx * sc, cy: K.cy * sc });
-        const m = phrSearch(z => phrPerspErr(B, T, fr, t, kb, kt(z)), 0.2, 2.5); zs = m.k;
-        diag.push(`mittrutan: fov ${gf && gf.fieldOfView != null ? Number(gf.fieldOfView).toFixed(2) : "?"} (begärt ${fovT.toFixed(2)}), zoom ${(N * zs).toFixed(2)} (väntat ${N}), fel ${m.e.toFixed(1)}`);
+        // Mäts i större miniatyrer: zoom i x och y var för sig + förskjutning av mitten (TC kan skala höjd och bredd olika för smalt synfält).
+        const TW2 = Math.min(W, 1200), s2 = TW2 / W, B2 = phrThumb(base.bmp, TW2), T = phrThumb(shot.bmp, TW2), kb = { fx: K.fx * s2, fy: K.fy * s2, cx: K.cx * s2, cy: K.cy * s2 };
+        const kt = q => ({ fx: K.fx * N * q.zx * s2, fy: K.fy * N * q.zy * s2, cx: (K.cx + q.dx) * s2, cy: (K.cy + q.dy) * s2 }), e = q => phrPerspErr(B2, T, fr, t, kb, kt(q));
+        const m = phrSearch(z => e({ zx: z, zy: z, dx: 0, dy: 0 }), 0.2, 2.5), r = phrRefine({ zx: m.k, zy: m.k, dx: 0, dy: 0 }, { zx: m.k * 0.02, zy: m.k * 0.02 }, e);
+        zs = r.p;
+        // Finmätning ruta mot ruta (samma zoom, full upplösning): två provrutor vridna en halv ruta åt sidan och nedåt.
+        const Kc = kt(zs), Kc1 = { fx: Kc.fx / s2, fy: Kc.fy / s2, cx: Kc.cx / s2, cy: Kc.cy / s2 }, Tc = T, tcen = t;
+        const pr = async (X, Y) => { const tt = phrCamFor(cam0, fr, fr.pos, phrUnit(phrRay(tcen, Kc1, X, Y)), { fieldOfView: fovT }); await phrGo(tt.cam); const sh = await phrStill(wait); const th = phrThumb(sh.bmp, TW2); sh.bmp.close && sh.bmp.close(); return { tt, th }; };
+        say(`Högupplöst foto ${N}×: finmäter rutornas geometri …`);
+        const p1 = await pr(Kc1.cx + W * 0.45, Kc1.cy), p2 = await pr(Kc1.cx, Kc1.cy + H * 0.42);
+        await phrGo(t.cam);
+        const ef = q => { const k = { fx: q.fx * s2, fy: q.fy * s2, cx: q.cx * s2, cy: q.cy * s2 }; return phrPerspErr(Tc, p1.th, tcen, p1.tt, k) + phrPerspErr(Tc, p2.th, tcen, p2.tt, k); };
+        const rf = phrRefine({ fx: Kc1.fx, fy: Kc1.fy }, { fx: Kc1.fx * 0.01, fy: Kc1.fy * 0.01 }, q => ef({ ...q, cx: K.cx, cy: K.cy }));
+        zs = { zx: rf.p.fx / (K.fx * N), zy: rf.p.fy / (K.fy * N), dx: 0, dy: 0 }; // mitten ändras inte med synfältet
+        diag.push(`finmätt zoom ${(N * zs.zx).toFixed(3)}/${(N * zs.zy).toFixed(3)}, mitt ${zs.dx.toFixed(1)},${zs.dy.toFixed(1)}, fel ${(rf.e / 2).toFixed(1)}`);
+        diag.push(`mittrutan: fov ${gf && gf.fieldOfView != null ? Number(gf.fieldOfView).toFixed(2) : "?"} (begärt ${fovT.toFixed(2)}), zoom ${(N * zs.zx).toFixed(3)}/${(N * zs.zy).toFixed(3)} (väntat ${N}), mitt ${zs.dx.toFixed(1)},${zs.dy.toFixed(1)}, fel ${r.e.toFixed(1)}`);
         console.info("Högupplöst foto:", diag[diag.length - 1]);
-        if (Math.abs(zs - 1) < 0.03) zs = 1;
       }
       if (shot.bmp.width !== W || shot.bmp.height !== H) throw new Error("TC-vyn ändrade storlek under fotot");
       if (fr.ortho) { ox.drawImage(shot.bmp, W / 2 - cw / 2, H / 2 - ch / 2, cw, ch, X0, Y0, cw, ch); shot.bmp.close && shot.bmp.close(); continue; }
       tx.drawImage(shot.bmp, 0, 0); shot.bmp.close && shot.bmp.close();
-      const src = tx.getImageData(0, 0, W, H).data, dst = ox.createImageData(cw, ch), dd = dst.data, Kt = { fx: K.fx * N * zs, fy: K.fy * N * zs, cx: K.cx, cy: K.cy };
+      const src = tx.getImageData(0, 0, W, H).data, dst = ox.createImageData(cw, ch), dd = dst.data, Kt = { fx: K.fx * N * zs.zx, fy: K.fy * N * zs.zy, cx: K.cx + zs.dx, cy: K.cy + zs.dy };
       // stråle(X,Y) = f + r·(X−cx)/fx − u·(Y−cy)/fy (stora bilden); mot rutans axlar blir varje komponent linjär i X och Y
       const a = v => { const fv = phrDotV(fr.f, v), rv = phrDotV(fr.r, v) / Ko.fx, uv = -phrDotV(fr.u, v) / Ko.fy; return { c: fv - rv * Ko.cx - uv * Ko.cy, x: rv, y: uv }; };
       const pr = a(t.r), pu = a(t.u), pf = a(t.f);
