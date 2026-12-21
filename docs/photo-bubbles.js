@@ -759,7 +759,13 @@ function phbPreview(st) {
     an.onchange = () => { phbAnchorMode = an.value; rebuild(phbAnchorMode === "mid" ? "Punkterna ligger mitt i objekten" : "Punkterna ligger på objektens överkant"); }; }
   d.querySelector("#phbScope").onchange = async e => { try { const n = await phbBuild(phbLast.blob, phbLast.cam, e.target.value); n.cards.push(...cur.cards.filter(c => c.a.__free)); n.ocards = cur.ocards || []; n.tables = cur.tables || []; phbRemeasure(n); cur = n; removed = []; draw(); renderSide(); } catch (err) { modelToast("Kunde inte byta urval: " + ((err && err.message) || err)); } };
   const dl = (blob, ext) => { const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = `4D-foto-${stamp}.${ext}`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); };
-  d.querySelector("#phbPng").onclick = () => { cur.ui = false; phbRender(ctx, cur); cv.toBlob(b => { cur.ui = true; draw(); dl(b, "png"); }, "image/png"); };
+  /* PNG: förlustfritt men mindre (png-compact.js) – samma pixlar, ofta 40 % mindre fil. */
+  d.querySelector("#phbPng").onclick = async () => {
+    const btn = d.querySelector("#phbPng"); if (btn.disabled) return; btn.disabled = true; cur.ui = false; phbRender(ctx, cur);
+    try { const b = typeof pngCompact === "function" ? await pngCompact(cv, f => { info.textContent = `Sparar PNG (förlustfritt komprimerad) … ${Math.round(f * 100)} %`; }) : await new Promise(r => cv.toBlob(r, "image/png")); dl(b, "png"); modelToast(`PNG sparad: ${cv.width}×${cv.height} px, ${(b.size / 1e6).toFixed(1)} MB`); }
+    catch (e) { modelToast("Kunde inte spara PNG: " + ((e && e.message) || e)); }
+    finally { cur.ui = true; btn.disabled = false; draw(); }
+  };
   d.querySelector("#phbPdf").onclick = async () => { try { dl(await phbPdf(cur), "pdf"); } catch (err) { console.warn("PDF", err); modelToast("Kunde inte skapa PDF: " + ((err && err.message) || err)); } };
   draw(); renderSide();
 }
