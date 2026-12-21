@@ -4,7 +4,7 @@
    exakt desamma. Här ersätts SketchUps callbacks (window.sketchup.*): fotot kommer ur TC (högupplöst via photo-hires.js), vyerna
    sparas med TC-kameran, och Spara PNG/SVG laddas ner (PNG förlustfritt komprimerad med png-compact.js).
    Sidan öppnas i en egen flik; tillåter inte webbläsaren det visas den över dashboarden. */
-const LB_VER = "2026-12-21 13:30";
+const LB_VER = "2026-12-21 12:30";
 const LB_PW = 2400;                                    // förhandsbildens bredd (som i SketchUp); "Hög" upplösning använder hela TC-fotot
 const LB_FARG_STALL = "#6eaae6";
 const lbKey = k => `4ddash-lb-${k}-${(typeof projectId !== "undefined" && projectId) || "x"}`;
@@ -45,9 +45,11 @@ async function lbData(foto, inst, vy) {
   const bw = st.bmp.width, bh = st.bmp.height, PW = Math.min(LB_PW, bw), PH = Math.round(PW * bh / bw), f = PW / st.W;
   const c = document.createElement("canvas"); c.width = PW; c.height = PH; const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(st.bmp, 0, 0, PW, PH);
   const prev = await new Promise(r => c.toBlob(r, "image/png"));
-  if (foto.prevUrl) URL.revokeObjectURL(foto.prevUrl); if (foto.fullUrl) URL.revokeObjectURL(foto.fullUrl);
+
   foto.blob = await lbBlob(foto.blob);
-  foto.prevUrl = URL.createObjectURL(prev); foto.fullUrl = URL.createObjectURL(foto.blob); foto.w = bw; foto.h = bh; foto.pw = PW;
+  /* Blob-adresserna skapas i sidans eget fönster (lbUrl): tillägget ligger i en ram i TC, och webbläsaren delar inte dess blob-adresser
+     med en egen flik (Victor 12-21: "bilden blev vit" i egen flik). */
+  foto.prevBlob = prev; foto.w = bw; foto.h = bh; foto.pw = PW;
   const placed = st.placed;
   const poster = st.cards.filter(cd => !cd.a.__free).map(cd => Object.assign(lbAkt(cd.a, at), placed ? { x: cd.ax * f, y: cd.ay * f } : { x: null, y: null }));
   const all = mergeActivityGroups((typeof ganttShownItems !== "undefined" ? ganttShownItems : []).filter(i => i.startDate)).filter(a => !(a.temporary && a.bubbleOff));
@@ -55,7 +57,7 @@ async function lbData(foto, inst, vy) {
   const pnamn = (typeof projectName !== "undefined" && projectName) || "";
   const vyer = lbVyer();
   return {
-    alla, ljus: lbGet("ljus", false), bild: foto.prevUrl, w: PW, h: PH, per: at, vecka: lbVecka(at), titel: `v.${lbVecka(at)} · ${lbSvDatum(at)}`,
+    alla, ljus: lbGet("ljus", false), bild: "__BILD__", w: PW, h: PH, per: at, vecka: lbVecka(at), titel: `v.${lbVecka(at)} · ${lbSvDatum(at)}`,
     kalla: pnamn ? `Trimble Connect – ${pnamn}` : "Trimble Connect",
     blNamn: (typeof planBaselineMeta !== "undefined" && planBaselineMeta && (planBaselineMeta.name || planBaselineMeta.namn)) || (all.some(a => a.baselineStartDate) ? "Baslinje" : ""),
     farger: Object.assign({}, PHB_COL, { stallning: LB_FARG_STALL }), poster, loggor: lbGet("loggor", []),
@@ -75,8 +77,22 @@ const lbOpen = () => { try { return !!(LB.win && !LB.win.closed); } catch (e) { 
 const lbPage = () => (lbOpen() ? LB.win : LB.frame && LB.frame.contentWindow) || null;
 const LB_URL = "lagesbild/index.html";
 /* Laddaren (lagesbild/index.html) hämtar sidan härifrån: lbHtml() → färdig HTML, lbKlar(fönster) när den är inskriven. */
-window.lbHtml = () => LB.html;
-window.lbKlar = w => { try { lbAnpassa(w, LB.data); } catch (e) { console.warn("Lägesbild", e); } };
+const lbUrl = (w, blob) => (w && w.URL ? w.URL : URL).createObjectURL(blob);
+window.lbHtml = w => (LB.html ? LB.html.replace('"__BILD__"', () => JSON.stringify(lbUrl(w, LB.foto.prevBlob))) : null);
+window.lbKlar = w => { try { lbAnpassa(w, LB.data); } catch (e) { console.warn("Lägesbild", e); } lbKollaBild(w); };
+/* Felsökning (Victor 12-21: vit bild i egen flik): läser fliken fotot, och är fotot självt tomt/vitt? Svaret står på statusraden. */
+function lbKollaBild(w) {
+  try {
+    const im = new w.Image(), u = lbUrl(w, LB.foto.prevBlob), say = t => { try { w.status(t); } catch (e) { /* */ } };
+    im.onerror = () => say("Fliken kunde inte läsa fotot – öppna lägesbilden utan egen flik (Stäng och tryck på kameran igen) och berätta gärna för Claude.");
+    im.onload = () => {
+      const c = w.document.createElement("canvas"); c.width = 64; c.height = 40; const x = c.getContext("2d"); x.drawImage(im, 0, 0, 64, 40);
+      const d = x.getImageData(0, 0, 64, 40).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      if (hi - lo < 6) say(`Fotot från Trimble Connect är tomt (${hi > 200 ? "vitt" : "enfärgat"}). TC-fliken måste synas på skärmen medan fotot tas – ta om fotot med "Ny bild från TC-kameran" när TC syns.`);
+    };
+    im.src = u;
+  } catch (e) { /* */ }
+}
 async function lbVisa(inst, vy, flik) {
   const mall = await lbMall();
   const data = await lbData(LB.foto, inst, vy);
@@ -204,7 +220,7 @@ window.lbHost = function (pw) {
       lbNyttFoto(v.kamera, v.inst, namn, pw);
     },
     nyBild: j => { const inst = parse(j); if (LB.vy) { const vyer = lbVyer(); if (vyer[LB.vy]) { vyer[LB.vy].inst = inst; lbSet("vyer", vyer); } } lbNyttFoto(null, inst, LB.vy, pw).then(() => { if (LB.vy) { const vyer = lbVyer(); if (vyer[LB.vy]) { vyer[LB.vy].kamera = LB.foto.cam; lbSet("vyer", vyer); } } }); },
-    hogBild: k => { pw.hogDel(LB.foto.fullUrl); pw.hogKlar(k); },
+    hogBild: k => { pw.hogDel(lbUrl(pw, LB.foto.blob)); pw.hogKlar(k); },
     sparaStart: (fmt, n) => { LB.ut = { fmt, n: +n, delar: [] }; },
     sparaDel: async (i, text) => {
       const ut = LB.ut; if (!ut) return; ut.delar[+i] = text; if (ut.delar.filter(x => x != null).length < ut.n) return;
