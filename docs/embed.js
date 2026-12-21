@@ -70,4 +70,47 @@ html.embed-gantt .panel[data-panel-id="gantt"]{margin:0!important;border-radius:
   /* Markera aktivitet i 3D → görs av 3D-editorn (samma objekt, samma koppling). */
   const sel = async it => { if (!it) return; const ids = (it.members || [it]).map(x => x && x.id).filter(x => x != null); post({ t: "select", ids, name: it.name || "" }); };
   if (!POP) { window.selectActivityInModel = sel; window.selectGanttItemInModel = sel; }
+  /* Dra en lapp (eller en rads namn) från Gantten och släpp den på ett 3D-objekt i 3D-editorn → objektet kopplas till aktiviteten (Victor 2026-12-21:
+     "dra lappar från tidplanen och släppa på 3d-objekten som dom ska paras med"). Fungerar både när Gantten ligger i 3D-editorn och i ett eget fönster
+     (vanlig dra och släpp i webbläsaren, mellan fönster också). Lappens greppknapp "3D" startar dragningen, så att lappen själv kan flyttas i tid som förut. */
+  if (!POP) {
+    const MIME = "application/x-nsv-plan";
+    const ds = document.createElement("style");
+    ds.textContent = `.emb-grip{position:absolute;top:3px;right:40px;z-index:4;display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 6px 0 4px;border-radius:9px;border:0;background:#2f7bff;color:#fff;font:700 10px/18px system-ui,sans-serif;letter-spacing:.02em;cursor:grab;opacity:0;transform:scale(.85);transition:opacity .12s,transform .12s;box-shadow:0 2px 6px rgba(47,123,255,.35)}
+.emb-grip svg{width:12px;height:12px}.pnote:not(.pnote-editable) .emb-grip{right:16px}.pnote-one .emb-grip{top:50%;margin-top:-9px;right:16px;box-shadow:0 0 0 4px var(--bg),0 2px 6px rgba(47,123,255,.35)}.pnote-one.pnote-editable .emb-grip{right:40px}.pnote:hover .emb-grip,.pnote:focus-within .emb-grip{opacity:.95;transform:none}.emb-grip:hover{opacity:1!important;background:#1d63e0}.emb-grip:active{cursor:grabbing}
+.pnote.emb-dragging{outline:2px dashed #2f7bff;outline-offset:2px;opacity:.75}.gantt-label[draggable="true"]{cursor:grab}
+#embDragImg{position:fixed;left:-1000px;top:-1000px;display:inline-flex;align-items:center;gap:7px;max-width:360px;padding:7px 12px 7px 9px;border-radius:10px;background:#fff;border:1px solid #bfd3ff;box-shadow:0 8px 22px rgba(15,23,42,.22);font:600 12px system-ui,sans-serif;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#embDragImg i{flex:none;width:20px;height:20px;border-radius:6px;background:#2f7bff;display:inline-flex;align-items:center;justify-content:center}#embDragImg i svg{width:13px;height:13px}`;
+    document.head.appendChild(ds);
+    const CUBE = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.8 20.5 7.5v9L12 21.2 3.5 16.5v-9z"/><path d="M3.8 7.6 12 12l8.2-4.4M12 12v9"/></svg>`;
+    const nameOf = (n, id) => { const t = (n.querySelector(".pnote-title") || n).cloneNode(true); t.querySelectorAll("button,.pnote-own,.gantt-temp-badge,.emb-grip,[class*='dep']").forEach(x => x.remove()); const it = (typeof items !== "undefined" ? items : []).find(x => String(x.id) === String(id)); const base = t.textContent.replace(/\s+/g, " ").trim() || (it && typeof itemLabel === "function" ? itemLabel(it) : ""), act = it && String(it.activity || "").trim(); return (act && !base.includes(act) ? (base ? base + ": " : "") + act : base) || "Aktivitet"; };
+    const start = (e, n) => {
+      const id = n.dataset.itemId; if (!id || !e.dataTransfer) return;
+      const name = nameOf(n, id), it = (typeof items !== "undefined" ? items : []).find(x => String(x.id) === String(id));
+      const pay = { ids: [String(id)], name, area: (it && (it.area || "")) || "" };
+      e.dataTransfer.effectAllowed = "copyLink";
+      e.dataTransfer.setData(MIME, JSON.stringify(pay)); e.dataTransfer.setData("text/plain", name);
+      let img = document.getElementById("embDragImg"); if (!img) { img = document.createElement("div"); img.id = "embDragImg"; document.body.appendChild(img); }
+      img.innerHTML = `<i>${CUBE}</i><span></span>`; img.querySelector("span").textContent = "Koppla: " + name;
+      try { e.dataTransfer.setDragImage(img, 14, 16); } catch (x) { /* ok */ }
+      n.classList.add("emb-dragging"); if (typeof hideGanttTooltip === "function") hideGanttTooltip();
+      post({ t: "dragAct", ...pay });
+    };
+    const end = n => { n.classList.remove("emb-dragging"); post({ t: "dragActEnd" }); };
+    // Greppknappen läggs in i lappen när musen kommer dit (lapparna ritas om ofta – inget behöver göras vid omritningen).
+    document.addEventListener("mouseover", ev => {
+      const t = ev.target && ev.target.closest ? ev.target : null; if (!t) return;
+      const n = t.closest("#ganttChart .pnote[data-item-id]");
+      if (n && !n.querySelector(":scope > .emb-grip")) {
+        const g = document.createElement("span"); g.className = "emb-grip"; g.draggable = true; g.innerHTML = CUBE + "3D";
+        g.title = "Dra till ett 3D-objekt i 3D-editorn för att koppla objektet till aktiviteten (markerade objekt kopplas alla om du släpper på ett av dem)";
+        ["pointerdown", "mousedown", "click", "dblclick"].forEach(k => g.addEventListener(k, x => x.stopPropagation()));
+        g.addEventListener("dragstart", x => { x.stopPropagation(); start(x, n); });
+        g.addEventListener("dragend", () => end(n));
+        n.appendChild(g);
+      }
+      const l = t.closest("#ganttChart .gantt-label[data-item-id]");
+      if (l && !l.draggable) { l.draggable = true; l.addEventListener("dragstart", x => start(x, l)); l.addEventListener("dragend", () => end(l)); }
+    }, true);
+  }
 })();
