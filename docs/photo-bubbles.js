@@ -325,7 +325,7 @@ async function phbBuild(blob, cam, scopeOverride) {
   const sc0 = bubbleCfg.scope; let acts, scope;
   try { if (scopeOverride && scopeOverride !== "auto") bubbleCfg.scope = scopeOverride; ({ acts, scope } = bubbleActs()); } finally { bubbleCfg.scope = sc0; }
   const anchors = await phbAnchors(acts);
-  const st = { cam, tables: [], ocards: [], camC: null, bmp, s, W, H, k, at, sharp: 0.6, progMode: "entered", cards: [], placed: false, note: "", scope, g: { bscale: 1, lines: true, lineW: 1, dot: 1 }, texts: [], nextId: 1,
+  const hires = bmp.width > 2600, st = { cam, hires, tables: [], ocards: [], camC: null, bmp, s, W, H, k, at, sharp: hires ? 0 : 0.6, progMode: "entered", cards: [], placed: false, note: "", scope, g: { bscale: 1, lines: true, lineW: 1, dot: 1 }, texts: [], nextId: 1,
     dateObj: { on: typeof ganttMode !== "undefined" && ganttMode === "time", iso: at, x: 20 * k, y: 20 * k, scale: 1 },
     list: { on: false, title: "Pågår just nu", max: 40, scale: 1, weeks: 2, x: W - 360 * k, y: 20 * k, cands: [], sel: new Set(), items: [] } };
   st.list.cands = phbCandidates(at, 2); phbActiveList(at).forEach(a => st.list.sel.add(phbKey(a)));
@@ -508,6 +508,12 @@ async function phbPdf(st) {
 
 /* ---- Knappen, förhandsvisningen och redigeringen ----------------------------------------------------------------- */
 let phbBusy = false, phbLast = null;
+/* Fotot: högupplöst i rutor (photo-hires.js) om det är valt, annars TC-vyns egen storlek. */
+async function phbTake(cam, onStep) {
+  const n = typeof phrFactor === "function" ? phrFactor() : 1;
+  if (n > 1 && cam && typeof phrSnapshot === "function") { const r = await phrSnapshot(cam, n, onStep); if (r.note && r.n === 1) modelToast("Foto: " + r.note); return r; }
+  return { img: await vidSnapshot(), n: 1, note: "" };
+}
 async function phbShoot() {
   if (phbBusy) return;
   const V = API && API.viewer;
@@ -518,9 +524,9 @@ async function phbShoot() {
     modelToast("Tar foto …");
     if (hadBubbles) { await bubblesClear(); await new Promise(r => setTimeout(r, 250)); } // TC:s egna textbubblor ska inte ligga med på bilden
     let cam = null; try { cam = await V.getCamera(); } catch (e) { /* okänd kamera */ }
-    const blob = await vidSnapshot();
+    const shot = await phbTake(cam), blob = shot.img;
     phbLast = { blob, cam };
-    const st = await phbBuild(blob, cam, "auto");
+    const st = await phbBuild(blob, cam, "auto"); if (shot.note) st.hrNote = shot.note;
     if (!st.placed && cam) console.info("Foto med bubblor: kamerans format kunde inte tolkas", JSON.stringify(cam));
     phbPreview(st);
   } catch (e) { console.warn("Foto", e); modelToast("Kunde inte ta foto: " + ((e && (e.message || e.error)) || "Trimble Connect svarade inte")); }
@@ -563,8 +569,8 @@ function phbPreview(st) {
       if (hadBubbles) { await bubblesClear(); await new Promise(r => setTimeout(r, 250)); }
       const camOk = await vidSetCam(cam, true); await new Promise(r => setTimeout(r, 350)); api.camOk = camOk !== false;
       let now = null; try { now = await V.getCamera(); } catch (e) { /* okänd kamera */ }
-      const blob = await vidSnapshot(); phbLast = { blob, cam: now || cam };
-      const n = await phbBuild(blob, now || cam, d.querySelector("#phbScope").value);
+      const shot = await phbTake(now || cam, t => { info.textContent = t; }), blob = shot.img; phbLast = { blob, cam: now || cam };
+      const n = await phbBuild(blob, now || cam, d.querySelector("#phbScope").value); if (shot.note) n.hrNote = shot.note;
       cur = n; removed = []; cv.width = n.W; cv.height = n.H; window.dispatchEvent(new Event("resize")); draw(); return true;
     } finally { if (hadBubbles) bubblesSchedule(true); }
   };
@@ -589,7 +595,7 @@ function phbPreview(st) {
   function renderSide() {
     const g = cur.g, g0 = cur, L = cur.list, D = cur.dateObj, it = selItem(), o = it && it.o;
     let h = `<div class="phb-sec"><div class="phb-h">Bubblor</div><div class="phb-row phb-ic"><button type="button" id="phbAddFree" title="Ny fri bubbla – inte kopplad till Gantt-schemat, du styr namn, datum och procent själv">＋ Fri</button><button type="button" id="phbAddText" title="Lägg till en text på bilden">＋ Text</button><button type="button" id="phbArrange" title="Lägg de olåsta bubblorna ovanför sina punkter igen, utan överlapp">⇅ Ordna</button><button type="button" id="phbLockAll" title="Lås alla bubblor där de sitter (eller lås upp alla)">🔒 Alla</button></div></div><div class="phb-sec"><div class="phb-h">Allmänt</div>${rng("phbGScale", "Bubblornas skala", Math.round(g.bscale * 100), 40, 250, 5)}${chk("phbLines", "Linjer till objekten", g.lines)}${g.lines ? rng("phbLineW", "Linjetjocklek", Math.round(g.lineW * 100), 40, 300, 10) + rng("phbDot", "Punktstorlek", Math.round(g.dot * 100), 40, 300, 10) : ""}
-      <label class="phb-f"><span>Framdrift som visas</span><select id="phbProgMode"><option value="entered"${g0.progMode !== "plan" ? " selected" : ""}>Inskriven framdrift</option><option value="plan"${g0.progMode === "plan" ? " selected" : ""}>Enligt tidplanen (datum)</option></select></label>${rng("phbSharp", "Skärpa på fotot", Math.round(g0.sharp * 100), 0, 150, 10)}<div class="phb-note phb-i" title="Fotots källa: ${g0.bmp.width}×${g0.bmp.height} px (TC-vyns storlek), arbetsbild ${g0.W}×${g0.H}. Mer detaljer: gör TC-vyn större innan du tar fotot (dölj sidopaneler, helskärm F11) – API:t har ingen upplösningsinställning.">ⓘ Foto ${g0.bmp.width}×${g0.bmp.height} px</div>
+      <label class="phb-f"><span>Framdrift som visas</span><select id="phbProgMode"><option value="entered"${g0.progMode !== "plan" ? " selected" : ""}>Inskriven framdrift</option><option value="plan"${g0.progMode === "plan" ? " selected" : ""}>Enligt tidplanen (datum)</option></select></label>${rng("phbSharp", "Skärpa på fotot", Math.round(g0.sharp * 100), 0, 150, 10)}<div class="phb-row"><label class="phb-f" style="flex:1" title="Högupplöst: kameran i TC vrids mot rutor med smalare synfält och rutorna sätts ihop exakt – som en stor rendering. Tar ca 1 s per ruta, Esc avbryter."><span>Upplösning på fotot</span><select id="phbRes">${[[1, "TC-vyns storlek"], [2, "2× (4 rutor+)"], [3, "3× (16 rutor)"], [4, "4× (25 rutor)"]].map(([v, t]) => `<option value="${v}"${(typeof phrFactor === "function" ? phrFactor() : 1) === v ? " selected" : ""}>${t}</option>`).join("")}</select></label><button type="button" id="phbReshoot" title="Ta om fotot från samma kamera med vald upplösning (bubblorna ligger kvar på samma ställen)">Ta om</button></div><div class="phb-note phb-i" title="Fotots källa: ${g0.bmp.width}×${g0.bmp.height} px${g0.hires ? " (högupplöst, hopsatt av rutor)" : " (TC-vyns storlek)"}, arbetsbild ${g0.W}×${g0.H}.">ⓘ Foto ${g0.bmp.width}×${g0.bmp.height} px${g0.hrNote ? " · " + phbEsc(g0.hrNote) : ""}</div>
 </div>
       <div class="phb-sec"><div class="phb-h">Pågår just nu</div>${chk("phbListOn", `Visa listan (${L.items.length} aktiviteter)`, L.on)}${L.on ? `<label class="phb-f"><span>Rubrik</span><input type="text" id="phbListTitle" value="${phbEsc(L.title)}" maxlength="60"></label>${phbListPick(L)}<label class="phb-f"><span>Högst antal rader</span><input type="number" id="phbListMax" min="1" max="60" value="${L.max}"></label>${rng("phbListScale", "Skala", Math.round(L.scale * 100), 40, 250, 5)}` : ""}</div>
       <div class="phb-sec"><div class="phb-h">Datumskylt</div>${chk("phbDateOn", "Visa datumskylten", D.on)}${D.on ? `<label class="phb-f"><span>Datum</span><input type="date" id="phbDateVal" value="${D.iso}"></label>${rng("phbDateScale", "Skala", Math.round(D.scale * 100), 40, 250, 5)}` : ""}</div>
@@ -622,6 +628,8 @@ function phbPreview(st) {
     on("phbProgMode", "change", e => { cur.progMode = e.target.value; remeasure(); });
     let shT = 0; range("phbSharp", v => { cur.sharp = v; clearTimeout(shT); shT = setTimeout(() => { phbPhoto(cur); draw(); }, 120); });
     on("phbLines", "change", e => { cur.g.lines = e.target.checked; draw(); renderSide(); });
+    on("phbRes", "change", e => { if (typeof phrSetFactor === "function") phrSetFactor(Number(e.target.value)); });
+    on("phbReshoot", "click", async () => { const cam = phbLast && phbLast.cam; if (!cam) { modelToast("Ingen kamera att ta om från"); return; } const keep = typeof phbVwSnap === "function" ? phbVwSnap(cur) : null; try { if (await retake(cam) && keep) { phbVwApply(cur, keep); cur.sharp = cur.hires ? 0 : cur.sharp; if (typeof phbVwApplyCards === "function") await phbVwApplyCards(cur, keep); remeasure(); } } catch (err) { modelToast("Kunde inte ta om fotot: " + ((err && err.message) || err)); } renderSide(); });
     on("phbArrange", "click", () => { phbLayout([...cur.cards, ...(cur.ocards || [])], cur.W, cur.H, cur.k, cur.placed); draw(); });
     on("phbAddFree", "click", () => { const c = phbAddFree(cur); cur.sel = c; remeasure(); renderSide(); const t = q("phbCText"); if (t) { t.focus(); t.select(); } });
     on("phbLockAll", "click", () => { const all = cur.cards.some(c => !c.lock); cur.cards.forEach(c => { c.lock = all; }); draw(); renderSide(); modelToast(all ? "Alla bubblor låsta" : "Alla bubblor upplåsta"); });

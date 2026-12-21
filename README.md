@@ -277,6 +277,14 @@ binärfiler i samma privata repo, under
 separat uppsättning krävs, det fungerar med samma GitHub-token som
 resten av datan.
 
+## Högupplöst foto med bubblor (december 2026)
+**Foto med bubblor** tar nu bilden ur Trimble Connect i 2×, 3× (standard) eller 4× TC-vyns storlek, t.ex. ca 6000×3900 px från en vanlig skärm.
+- Kameran står kvar på samma punkt och vrids mot en ruta i taget med smalare synfält (parallellvy: flyttas i sidled med mindre orthoSize). Rutorna överlappar och sätts ihop exakt, eftersom en vridning runt kamerans punkt är en ren homografi. TC:s navigeringskub kommer inte med.
+- Första gången mäts om TC:s `fieldOfView` gäller lodrätt eller vågrätt (och ortho-skalan) med en provbild; svaret sparas i webbläsaren.
+- Efteråt jämförs den hopsatta bilden (förminskad) med vanliga fotot. Passar den inte används vanliga fotot och mätningen görs om nästa gång.
+- Välj upplösning under **Allmänt › Upplösning på fotot**, **Ta om** tar om fotot från samma kamera och behåller bubblorna. Ca 0,5–1 s per ruta, Esc avbryter. Kameran i TC ställs tillbaka efteråt.
+- Kod: `docs/photo-hires.js`, test: `test/test_photo_hires.js` (låtsas-TC som ritar en 3D-scen, jämförs med facit i N× storlek).
+
 ## Nyare funktioner (oktober 2026) – så använder du dem
 
 ### 3D-lägen i Gantten
