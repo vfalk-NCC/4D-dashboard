@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><title>Lägesbild – Trimble Connect</title></head>
+<body style="margin:0;background:#161b24;color:#8f9bb0;font:13px 'Segoe UI',system-ui,sans-serif;padding:24px">Laddar lägesbilden …
+<script>
+/* Laddare för lägesbilden (lagesbild.html med data ur Foto med bubblor, se ../lagesbild-host.js). Varje laddning ger ett nytt fönsterobjekt,
+   så sidan kan laddas om med ett nytt foto. Laddas fliken om hämtas senaste läget från dashboarden. */
+window.addEventListener("load", function () { setTimeout(function () {
+  var h = null;
+  try { h = window.opener && window.opener.lbHtml ? window.opener : null; } catch (e) { h = null; }
+  try { if (!h && window.parent !== window && window.parent.lbHtml) h = window.parent; } catch (e) { /* annat ursprung */ }
+  var html = null; try { html = h && h.lbHtml(); } catch (e) { html = null; }
+  if (!html) { document.body.textContent = "Öppna lägesbilden från Foto med bubblor i 4D-dashboarden i Trimble Connect (fliken har tappat kontakten med dashboarden)."; return; }
+  document.open(); document.write(html); document.close();
+  h.lbKlar(window);
+}, 0); });
+</script></body></html>

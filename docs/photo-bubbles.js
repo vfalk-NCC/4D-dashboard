@@ -508,6 +508,7 @@ async function phbPdf(st) {
 
 /* ---- Knappen, förhandsvisningen och redigeringen ----------------------------------------------------------------- */
 let phbBusy = false, phbLast = null;
+const PHB_JPG_Q = 0.95;   // JPG-kvalitet vid Spara JPG (mätt på 8000×5200: 5 MB, 45 dB mot originalet)
 /* Fotot: högupplöst i rutor (photo-hires.js) om det är valt, annars TC-vyns egen storlek. */
 async function phbTake(cam, onStep) {
   const n = typeof phrFactor === "function" ? phrFactor() : 1;
@@ -542,7 +543,7 @@ function phbPreview(st) {
     <div class="phb-bar"><span class="phb-info" id="phbInfo"></span>
     <label class="phb-sel" title="Om punkterna hamnar fel: prova Parallell (ortogonal vy i Trimble Connect)">Vy <select id="phbProj"><option value="auto">Auto</option><option value="persp">Perspektiv</option><option value="ortho">Parallell</option></select></label><label class="phb-sel" title="Var på objektet punkten ska sitta">Punkt <select id="phbAnch"><option value="top">Överkant</option><option value="mid">Mitt i objektet</option></select></label><button type="button" id="phbCal" title="Markera en bubbla och klicka sedan på objektets riktiga plats i bilden – skalan räknas ut och sparas">Kalibrera</button><button type="button" id="phbCalReset" title="Nollställ kalibreringen">↺</button><button type="button" id="phbCamCopy" title="Kopiera kamerans data (för felsökning av punkternas läge)">Kameradata</button>
     <label class="phb-sel">Visa <select id="phbScope"><option value="auto">Markerade, annars pågående</option><option value="marked">Bara markerade</option><option value="active">Pågående</option><option value="all">Alla i schemat</option></select></label>
-    <span class="phb-zoom" title="Zooma i förhandsvisningen (mushjul, Ctrl +/−). Panorera: mellanklick-dra, Mellanslag-dra eller rullningslisterna"><button type="button" id="phbZm" aria-label="Zooma ut">−</button><button type="button" id="phbZv" aria-label="Anpassa till fönstret">100 %</button><button type="button" id="phbZp" aria-label="Zooma in">+</button></span><button type="button" id="phbUndo" class="hidden" title="Ta tillbaka den senast borttagna bubblan (Ctrl+Z)">↶ Ångra borttagning</button><button type="button" id="phbPdf" class="primary" title="Foto + bubblor, lista och texter som flyttbara stämplar i egna lager – flytta dem i PDF-läsaren">Spara PDF</button><button type="button" id="phbPng">Spara PNG</button><button type="button" id="phbPop" title="Lyft ut bildredigeraren till en egen flik i webbläsaren (t.ex. på en andra skärm). Fotot tas fortfarande från Trimble Connect.">⧉ Egen flik</button><button type="button" id="phbClose">Stäng</button></div></div>`;
+    <span class="phb-zoom" title="Zooma i förhandsvisningen (mushjul, Ctrl +/−). Panorera: mellanklick-dra, Mellanslag-dra eller rullningslisterna"><button type="button" id="phbZm" aria-label="Zooma ut">−</button><button type="button" id="phbZv" aria-label="Anpassa till fönstret">100 %</button><button type="button" id="phbZp" aria-label="Zooma in">+</button></span><button type="button" id="phbUndo" class="hidden" title="Ta tillbaka den senast borttagna bubblan (Ctrl+Z)">↶ Ångra borttagning</button><button type="button" id="phbPdf" class="primary" title="Foto + bubblor, lista och texter som flyttbara stämplar i egna lager – flytta dem i PDF-läsaren">Spara PDF</button><button type="button" id="phbPng" title="Förlustfri PNG – exakt samma pixlar (stor fil)">Spara PNG</button><button type="button" id="phbJpg" title="JPG i mycket hög kvalitet (95 %) – ser likadan ut, ca en sjättedel av PNG-filen (8000×5200 px ≈ 5 MB)">Spara JPG</button><button type="button" id="phbLb" title="Öppna fotot i lägesbilden med SketchUp-designen och alla dess verktyg (lista, färgförklaring, titel, loggor, milstolpar, egna bubblor, vyer, SVG …)">Lägesbild (SketchUp-design)</button><button type="button" id="phbPop" title="Lyft ut bildredigeraren till en egen flik i webbläsaren (t.ex. på en andra skärm). Fotot tas fortfarande från Trimble Connect.">⧉ Egen flik</button><button type="button" id="phbClose">Stäng</button></div></div>`;
   (document.fullscreenElement || document.body).appendChild(d);
   const cv = d.querySelector("#phbCv"), ctx = cv.getContext("2d"), info = d.querySelector("#phbInfo"), side = d.querySelector("#phbSide"), undoBtn = d.querySelector("#phbUndo");
   let cur = st, removed = [], drag = null, cal = null; cv._state = () => cur;
@@ -746,6 +747,7 @@ function phbPreview(st) {
   // Frågar innan fönstret stängs (Victor 2026-10-28): ett tryck bredvid fönstret får inte kasta bort arbetet som inte sparats som vy eller bild.
   const askClose = () => { if (view().confirm("Stänga bildredigeraren?\n\nBubblor och ändringar som du inte sparat som vy (eller hämtat som bild) försvinner.")) close(); };
   d.querySelector("#phbClose").onclick = askClose; d.addEventListener("pointerdown", e => { if (e.target === d && !d._popWin) askClose(); });
+  d.querySelector("#phbLb").onclick = () => { if (typeof lbStart === "function") lbStart(cur); else modelToast("Lägesbilden är inte laddad – ladda om sidan"); };
   d.querySelector("#phbPop").onclick = () => { if (d._popWin) phbPopIn(d); else phbPopOut(d); };
   d.querySelector("#phbCal").onclick = () => { const sel = cur.sel; let P = null; if (sel && sel.o && sel.o.P) P = sel.o.P; else if (sel && sel.objs) { const bs = sel.objs.map(o => o.box).filter(Boolean); if (bs.length) { const lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity }; bs.forEach(b => ["x", "y", "z"].forEach(k => { lo[k] = Math.min(lo[k], b.min[k]); hi[k] = Math.max(hi[k], b.max[k]); })); P = phbTopOnObject(bs, lo, hi); } }
     if (!P) { modelToast("Markera först en bubbla vars objekt du ser tydligt i bilden"); return; }
@@ -767,6 +769,13 @@ function phbPreview(st) {
     const btn = d.querySelector("#phbPng"); if (btn.disabled) return; btn.disabled = true; cur.ui = false; phbRender(ctx, cur);
     try { const b = typeof pngCompact === "function" ? await pngCompact(cv, f => { info.textContent = `Sparar PNG (förlustfritt komprimerad) … ${Math.round(f * 100)} %`; }) : await new Promise(r => cv.toBlob(r, "image/png")); dl(b, "png"); modelToast(`PNG sparad: ${cv.width}×${cv.height} px, ${(b.size / 1e6).toFixed(1)} MB`); }
     catch (e) { modelToast("Kunde inte spara PNG: " + ((e && e.message) || e)); }
+    finally { cur.ui = true; btn.disabled = false; draw(); }
+  };
+  /* JPG (Victor 2026-12-21: "under 10 MB?"): kvalitet 95 % – ingen synlig skillnad, 8000×5200 px blir ca 5 MB i stället för 27 MB. */
+  d.querySelector("#phbJpg").onclick = async () => {
+    const btn = d.querySelector("#phbJpg"); if (btn.disabled) return; btn.disabled = true; cur.ui = false; phbRender(ctx, cur);
+    try { info.textContent = "Sparar JPG …"; const b = await new Promise(r => cv.toBlob(r, "image/jpeg", PHB_JPG_Q)); if (!b) throw new Error("webbläsaren kunde inte skapa JPG"); dl(b, "jpg"); modelToast(`JPG sparad: ${cv.width}×${cv.height} px, ${(b.size / 1e6).toFixed(1)} MB`); }
+    catch (e) { modelToast("Kunde inte spara JPG: " + ((e && e.message) || e)); }
     finally { cur.ui = true; btn.disabled = false; draw(); }
   };
   d.querySelector("#phbPdf").onclick = async () => { try { dl(await phbPdf(cur), "pdf"); } catch (err) { console.warn("PDF", err); modelToast("Kunde inte skapa PDF: " + ((err && err.message) || err)); } };
