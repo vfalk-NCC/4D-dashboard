@@ -350,7 +350,7 @@ function phbVwSnap(st) {
 }
 function phbVwApply(st, v) {
   const W = st.W, H = st.H;
-  Object.assign(st.g, v.g || {}); if (v.progMode) st.progMode = v.progMode; if (v.sharp != null) st.sharp = v.sharp;
+  Object.assign(st.g, v.g || {}); if (v.progMode) st.progMode = v.progMode; if (v.sharp != null && !st.hires) st.sharp = v.sharp;
   if (v.list) {
     Object.assign(st.list, { on: v.list.on, title: v.list.title, max: v.list.max, scale: v.list.scale, weeks: v.list.weeks, x: v.list.fx * W, y: v.list.fy * H });
     if (Array.isArray(v.list.sel)) { // samma aktiviteter som när vyn sparades: kandidaterna räknas om för veckorna och de sparade bockas i
