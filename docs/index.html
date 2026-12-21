@@ -82,6 +82,7 @@
       <div class="header-actions">
         <label id="mgLabel" class="mg-sw" title="Huvudbrytare: av = dashboarden ändrar inte 3D-modellen i Trimble Connect (färger, dölj/visa, markering, kamera, bubblor). Slå på för att styra modellen. Är alltid av vid start."><input type="checkbox" id="mgSwitch" aria-label="3D-styrning"><i aria-hidden="true"></i><span>3D-styrning av</span></label>
         <button id="btnExportExcel" title="Exportera all data som CSV-filer (öppnas direkt i Excel)">Excel ⤓</button>
+        <button id="btnExportIfcTc" title="Allt som syns i 3D-vyn just nu, med färgerna, som en sammanslagen IFC-fil (modellerna hämtas från Trimble Connect i den version som visas)">IFC ⤓</button>
         <button id="btnExportIcs" title="Exportera milstolpar och leveransplan som .ics-kalenderfil (importera i Outlook/Google Kalender)">Kalender ⤓</button>
         <button id="btnExportPdf" title="Exportera/skriv ut dashboarden som PDF">PDF ⤓</button>
         <button id="btnCollapseAll" title="Minimera/expandera alla block">⊟</button>
@@ -508,7 +509,8 @@
   <script src="photo-bubbles-qt.js?v=20261221100000"></script>
   <script src="photo-hires.js?v=20261221114500"></script>
   <script src="png-compact.js?v=20261221114500"></script>
-  <script src="lagesbild-host.js?v=20261221115500"></script>
+  <script src="ifc-tc-export.js?v=20261221120500"></script>
+  <script src="lagesbild-host.js?v=20261221120500"></script>
   <script src="ask-ai.js?v=20261030163050"></script>
   <script src="gantt-timeline.js?v=20261030163050"></script>
   <script src="theme.js?v=20261030163050"></script>
@@ -517,7 +519,7 @@
   <script src="montage-report.js?v=20261020192108"></script>
   <script src="montage-egenkontroll.js?v=20261030163050"></script>
   <script src="montage.js?v=20261030163050"></script>
-  <script src="model-guard.js?v=20261117120000"></script>
+  <script src="model-guard.js?v=20261221120500"></script>
   <script src="status-filter.js?v=20261030163050"></script>
   <script src="video-gfx.js?v=20261030163050"></script>
   <script src="video-editor.js?v=20261120050151"></script>
