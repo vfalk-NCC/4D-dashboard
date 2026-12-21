@@ -534,14 +534,15 @@ async function phbShoot() {
 }
 const phbEsc = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 function phbPreview(st) {
-  const old = document.getElementById("phbDlg"); if (old) old.remove();
+  const old = document.getElementById("phbDlg") || phbPopDlg(); if (old) old.remove();
   const d = document.createElement("div"); d.id = "phbDlg"; d.className = "phb-wrap";
+  const view = () => d.ownerDocument.defaultView || window;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})(\d{4})$/, "$1-$2");
   d.innerHTML = `<div class="phb-box"><div class="phb-main"><div class="phb-img"><canvas id="phbCv" width="${st.W}" height="${st.H}"></canvas></div><aside class="phb-side" id="phbSide"></aside></div>
     <div class="phb-bar"><span class="phb-info" id="phbInfo"></span>
     <label class="phb-sel" title="Om punkterna hamnar fel: prova Parallell (ortogonal vy i Trimble Connect)">Vy <select id="phbProj"><option value="auto">Auto</option><option value="persp">Perspektiv</option><option value="ortho">Parallell</option></select></label><label class="phb-sel" title="Var på objektet punkten ska sitta">Punkt <select id="phbAnch"><option value="top">Överkant</option><option value="mid">Mitt i objektet</option></select></label><button type="button" id="phbCal" title="Markera en bubbla och klicka sedan på objektets riktiga plats i bilden – skalan räknas ut och sparas">Kalibrera</button><button type="button" id="phbCalReset" title="Nollställ kalibreringen">↺</button><button type="button" id="phbCamCopy" title="Kopiera kamerans data (för felsökning av punkternas läge)">Kameradata</button>
     <label class="phb-sel">Visa <select id="phbScope"><option value="auto">Markerade, annars pågående</option><option value="marked">Bara markerade</option><option value="active">Pågående</option><option value="all">Alla i schemat</option></select></label>
-    <span class="phb-zoom" title="Zooma i förhandsvisningen (mushjul, Ctrl +/−). Panorera: mellanklick-dra, Mellanslag-dra eller rullningslisterna"><button type="button" id="phbZm" aria-label="Zooma ut">−</button><button type="button" id="phbZv" aria-label="Anpassa till fönstret">100 %</button><button type="button" id="phbZp" aria-label="Zooma in">+</button></span><button type="button" id="phbUndo" class="hidden" title="Ta tillbaka den senast borttagna bubblan (Ctrl+Z)">↶ Ångra borttagning</button><button type="button" id="phbPdf" class="primary" title="Foto + bubblor, lista och texter som flyttbara stämplar i egna lager – flytta dem i PDF-läsaren">Spara PDF</button><button type="button" id="phbPng">Spara PNG</button><button type="button" id="phbClose">Stäng</button></div></div>`;
+    <span class="phb-zoom" title="Zooma i förhandsvisningen (mushjul, Ctrl +/−). Panorera: mellanklick-dra, Mellanslag-dra eller rullningslisterna"><button type="button" id="phbZm" aria-label="Zooma ut">−</button><button type="button" id="phbZv" aria-label="Anpassa till fönstret">100 %</button><button type="button" id="phbZp" aria-label="Zooma in">+</button></span><button type="button" id="phbUndo" class="hidden" title="Ta tillbaka den senast borttagna bubblan (Ctrl+Z)">↶ Ångra borttagning</button><button type="button" id="phbPdf" class="primary" title="Foto + bubblor, lista och texter som flyttbara stämplar i egna lager – flytta dem i PDF-läsaren">Spara PDF</button><button type="button" id="phbPng">Spara PNG</button><button type="button" id="phbPop" title="Lyft ut bildredigeraren till en egen flik i webbläsaren (t.ex. på en andra skärm). Fotot tas fortfarande från Trimble Connect.">⧉ Egen flik</button><button type="button" id="phbClose">Stäng</button></div></div>`;
   (document.fullscreenElement || document.body).appendChild(d);
   const cv = d.querySelector("#phbCv"), ctx = cv.getContext("2d"), info = d.querySelector("#phbInfo"), side = d.querySelector("#phbSide"), undoBtn = d.querySelector("#phbUndo");
   let cur = st, removed = [], drag = null, cal = null; cv._state = () => cur;
@@ -675,7 +676,7 @@ function phbPreview(st) {
   /* Zoom i förhandsvisningen: bara visningen ändras (arbetsytan och exporten är oförändrade). */
   const imgBox = d.querySelector(".phb-img"), zv = d.querySelector("#phbZv"); let zoom = 1, space = false, pan = null;
   /* "100 %" = hela bilden ryms i fönstret (bredd och höjd); därifrån zoomas visningsbredden i pixlar (inga CSS-tak som stoppar zoomen). */
-  const fitWidth = () => Math.max(120, Math.min(imgBox.clientWidth || 800, window.innerHeight * 0.76 * (cv.width / cv.height)));
+  const fitWidth = () => Math.max(120, Math.min(imgBox.clientWidth || 800, (d._popWin && imgBox.clientHeight ? imgBox.clientHeight - 4 : view().innerHeight * 0.76) * (cv.width / cv.height)));
   const applySize = () => { cv.style.width = Math.round(fitWidth() * zoom) + "px"; cv.style.height = "auto"; };
   const setZoom = (z, cx, cy) => {
     const r = cv.getBoundingClientRect(), nz = Math.max(1, Math.min(8, z));
@@ -685,8 +686,8 @@ function phbPreview(st) {
     if (nz === 1) { imgBox.scrollLeft = 0; imgBox.scrollTop = 0; }
     zv.textContent = Math.round(nz * 100) + " %"; cv.style.cursor = nz > 1 && space ? "grab" : "";
   };
-  applySize(); window.addEventListener("resize", applySize);
-  new MutationObserver(() => { if (!document.body.contains(d)) window.removeEventListener("resize", applySize); }).observe(document.body, { childList: true });
+  applySize(); window.addEventListener("resize", applySize); d._resize = applySize;
+  new MutationObserver(() => { if (!d.isConnected) window.removeEventListener("resize", applySize); }).observe(document.body, { childList: true });
   d.querySelector("#phbZp").onclick = () => setZoom(zoom * 1.25); d.querySelector("#phbZm").onclick = () => setZoom(zoom / 1.25); zv.onclick = () => setZoom(1);
   imgBox.addEventListener("wheel", e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY); }, { passive: false });
   d.addEventListener("keydown", e => {
@@ -732,18 +733,20 @@ function phbPreview(st) {
   const up = () => { drag = null; cv.style.cursor = ""; }; cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("contextmenu", e => { e.preventDefault(); removeObj(hit(pos(e))); });
   const keys = e => {
-    if (!document.getElementById("phbDlg")) { document.removeEventListener("keydown", keys, true); return; }
+    if (!d.isConnected) { document.removeEventListener("keydown", keys, true); return; }
+    if (e.target && e.target.ownerDocument !== d.ownerDocument) return;
     const typing = /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || "");
     if ((e.key === "Delete" || e.key === "Backspace") && cur.sel && !typing) { e.preventDefault(); removeObj(selItem()); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); undoRemove(); }
     else if (e.key === "Escape") { e.stopPropagation(); askClose(); }
   };
-  document.addEventListener("keydown", keys, true);
+  document.addEventListener("keydown", keys, true); d._keys = keys;
   undoBtn.onclick = undoRemove;
-  const close = () => { d.remove(); document.removeEventListener("keydown", keys, true); };
+  const close = () => { const w = d._popWin; d.remove(); document.removeEventListener("keydown", keys, true); if (w) { d._popWin = null; phbPopClose(w); } };
   // Frågar innan fönstret stängs (Victor 2026-10-28): ett tryck bredvid fönstret får inte kasta bort arbetet som inte sparats som vy eller bild.
-  const askClose = () => { if (confirm("Stänga bildredigeraren?\n\nBubblor och ändringar som du inte sparat som vy (eller hämtat som bild) försvinner.")) close(); };
-  d.querySelector("#phbClose").onclick = askClose; d.addEventListener("pointerdown", e => { if (e.target === d) askClose(); });
+  const askClose = () => { if (view().confirm("Stänga bildredigeraren?\n\nBubblor och ändringar som du inte sparat som vy (eller hämtat som bild) försvinner.")) close(); };
+  d.querySelector("#phbClose").onclick = askClose; d.addEventListener("pointerdown", e => { if (e.target === d && !d._popWin) askClose(); });
+  d.querySelector("#phbPop").onclick = () => { if (d._popWin) phbPopIn(d); else phbPopOut(d); };
   d.querySelector("#phbCal").onclick = () => { const sel = cur.sel; let P = null; if (sel && sel.o && sel.o.P) P = sel.o.P; else if (sel && sel.objs) { const bs = sel.objs.map(o => o.box).filter(Boolean); if (bs.length) { const lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity }; bs.forEach(b => ["x", "y", "z"].forEach(k => { lo[k] = Math.min(lo[k], b.min[k]); hi[k] = Math.max(hi[k], b.max[k]); })); P = phbTopOnObject(bs, lo, hi); } }
     if (!P) { modelToast("Markera först en bubbla vars objekt du ser tydligt i bilden"); return; }
     cal = { P }; cv.style.cursor = "crosshair"; modelToast("Klicka nu på objektets riktiga plats i bilden"); };
@@ -768,7 +771,92 @@ function phbPreview(st) {
   };
   d.querySelector("#phbPdf").onclick = async () => { try { dl(await phbPdf(cur), "pdf"); } catch (err) { console.warn("PDF", err); modelToast("Kunde inte skapa PDF: " + ((err && err.message) || err)); } };
   draw(); renderSide();
+  if (phbPopWinOpen()) phbPopOut(d);   // redigeraren är redan utlyft: nytt foto hamnar i samma flik
 }
+/* ----- Egen flik (Victor 2026-12-21: "frikoppla fönstret och lägga den som en separat flik i webbläsaren").
+   Själva redigeraren (DOM) flyttas till en tom flik med samma ursprung; all kod körs kvar här i tillägget, så fotot, "Ta om",
+   vyerna och Trimble Connect fungerar som vanligt. Stängs fliken flyttas redigeraren tillbaka hit – inget arbete går förlorat. */
+let phbPopWin = null;
+const phbPopWinOpen = () => { try { return !!(phbPopWin && !phbPopWin.closed); } catch (e) { return false; } };
+const phbPopDlg = () => { try { return phbPopWinOpen() ? phbPopWin.document.getElementById("phbDlg") : null; } catch (e) { return null; } };
+function phbPopSetup(w) {
+  const doc = w.document;
+  if (!doc.getElementById("phbPopStyle")) {
+    doc.open(); doc.write(`<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><title>Foto med bubblor – 4D</title><base href="${phbEsc(location.href)}"></head><body class="phb-popbody"></body></html>`); doc.close();
+    const th = document.documentElement.getAttribute("data-theme"); if (th) doc.documentElement.setAttribute("data-theme", th);
+    /* Samma utseende: stilarna kopieras som text (samma ursprung), annars som länk. */
+    [...document.styleSheets].forEach(sh => {
+      let css = null; try { css = [...sh.cssRules].map(r => r.cssText).join("\n"); } catch (e) { css = null; }
+      if (css != null) { const st = doc.createElement("style"); st.textContent = css; doc.head.appendChild(st); }
+      else if (sh.href) { const l = doc.createElement("link"); l.rel = "stylesheet"; l.href = sh.href; doc.head.appendChild(l); }
+    });
+    const st = doc.createElement("style"); st.id = "phbPopStyle";
+    st.textContent = `html,body{margin:0;height:100%;overflow:hidden;background:#fff}
+.phb-wrap.phb-popped{position:static;inset:auto;background:#fff;padding:0;height:100vh;display:flex}
+.phb-popped .phb-box{max-width:none;max-height:none;width:100vw;height:100vh;border-radius:0;box-shadow:none}
+.phb-popped .phb-main{flex:1 1 auto;min-height:0}
+.phb-popped .phb-img{max-height:none}
+.phb-popped .phb-side{max-height:none}
+.phb-popped .model-toast{position:fixed}`;
+    doc.head.appendChild(st);
+  }
+  if (!w.__phbHooks) {
+    w.__phbHooks = true;
+    w.addEventListener("resize", () => { const d = doc.getElementById("phbDlg"); if (d && d._resize) d._resize(); });
+    w.addEventListener("keydown", e => { const d = doc.getElementById("phbDlg"); if (d && d._keys) d._keys(e); }, true);
+    /* Fliken stängs (eller laddas om): tillbaka till Trimble Connect med allt kvar. */
+    w.addEventListener("pagehide", () => { const d = doc.getElementById("phbDlg"); if (d && d._popWin === w) phbPopIn(d, true); if (phbPopWin === w) phbPopWin = null; phbPopRestore(); });
+  }
+}
+/* Meddelanden och frågor ska synas där redigeraren är. */
+let phbPopSaved = null;
+function phbPopHook() {
+  if (phbPopSaved) return;
+  phbPopSaved = { confirm: window.confirm, prompt: window.prompt, alert: window.alert, toast: typeof modelToast === "function" ? modelToast : null };
+  const w = () => (phbPopWinOpen() && phbPopDlg() ? phbPopWin : null);
+  window.confirm = (...a) => (w() ? w().confirm(...a) : phbPopSaved.confirm.apply(window, a));
+  window.prompt = (...a) => (w() ? w().prompt(...a) : phbPopSaved.prompt.apply(window, a));
+  window.alert = (...a) => (w() ? w().alert(...a) : phbPopSaved.alert.apply(window, a));
+  if (phbPopSaved.toast) {
+    const t0 = phbPopSaved.toast;
+    modelToast = window.modelToast = function (text, action) {
+      t0.call(this, text, action); const pw = w(); if (!pw) return;
+      const doc = pw.document; let t = doc.getElementById("modelToast");
+      if (!t) { t = doc.createElement("div"); t.id = "modelToast"; t.className = "model-toast"; doc.body.appendChild(t); }
+      t.textContent = text;
+      if (action) { const b = doc.createElement("button"); b.type = "button"; b.textContent = action.label; b.onclick = () => { t.classList.remove("show"); action.fn(); }; t.appendChild(b); }
+      t.classList.toggle("has-action", !!action); t.classList.add("show"); clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove("show"), action ? 6000 : 2600);
+    };
+  }
+}
+function phbPopRestore() {
+  if (!phbPopSaved || phbPopWinOpen()) return;
+  window.confirm = phbPopSaved.confirm; window.prompt = phbPopSaved.prompt; window.alert = phbPopSaved.alert;
+  if (phbPopSaved.toast) modelToast = window.modelToast = phbPopSaved.toast;
+  phbPopSaved = null;
+}
+function phbPopOut(d) {
+  let w = phbPopWinOpen() ? phbPopWin : null;
+  if (!w) { try { w = window.open("", "phb-popout"); } catch (e) { w = null; } }
+  if (!w) { modelToast("Webbläsaren eller Trimble Connect tillät inte en ny flik – tillåt popup-fönster för tillägget och försök igen."); return false; }
+  try { phbPopSetup(w); } catch (e) { console.warn("Egen flik", e); try { w.close(); } catch (e2) { /* */ } modelToast("Kunde inte öppna redigeraren i en egen flik: " + ((e && e.message) || e)); return false; }
+  phbPopWin = w; phbPopHook();
+  const doc = w.document, old = doc.getElementById("phbDlg"); if (old && old !== d) old.remove();
+  doc.body.appendChild(doc.adoptNode(d)); d.classList.add("phb-popped"); d._popWin = w;
+  const b = d.querySelector("#phbPop"); if (b) { b.textContent = "⧉ Tillbaka"; b.title = "Flytta tillbaka bildredigeraren till Trimble Connect"; }
+  if (d._resize) d._resize();
+  try { w.focus(); } catch (e) { /* */ }
+  return true;
+}
+function phbPopIn(d, closing) {
+  const w = d._popWin; d._popWin = null; d.classList.remove("phb-popped");
+  (document.fullscreenElement || document.body).appendChild(document.adoptNode(d));
+  const b = d.querySelector("#phbPop"); if (b) { b.textContent = "⧉ Egen flik"; b.title = "Lyft ut bildredigeraren till en egen flik i webbläsaren (t.ex. på en andra skärm). Fotot tas fortfarande från Trimble Connect."; }
+  if (d._resize) d._resize();
+  if (!closing && w) phbPopClose(w);
+  if (closing) modelToast("Bildredigeraren är tillbaka här (fliken stängdes)");
+}
+function phbPopClose(w) { if (phbPopWin === w) phbPopWin = null; try { w.close(); } catch (e) { /* */ } phbPopRestore(); }
 function initPhotoBubbles() { const b = document.getElementById("ganttPhotoBtn"); if (b) b.onclick = phbShoot; }
 document.addEventListener("DOMContentLoaded", initPhotoBubbles);
 if (document.readyState !== "loading") initPhotoBubbles();
